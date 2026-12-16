@@ -8,7 +8,7 @@ Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs
 
 ## Download and install
 
-[**Sámi Scribe 0.2.0**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.2.0) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. Verify your download against the [Linux glibc 2.35 checksums](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS-glibc2.35.txt) or the [checksums for all other packages](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS.txt).
+[**Sámi Scribe 0.2.0**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.2.0) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. Verify your download against the [Linux glibc 2.35 checksums](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS-glibc2.35.txt) or the [checksums for all packages](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS.txt).
 
 | Platform | Download | Getting started |
 |---|---|---|
@@ -33,8 +33,6 @@ chmod +x SamiScribe-0.2.0-Linux-x64-glibc2.35.run
 ```
 
 The standalone executable includes Parakeet, Nemotron, GTK 3, WebKitGTK and a software graphics fallback. It runs offline without sudo, a package manager or FUSE. It requires a 64-bit Linux desktop with glibc 2.35 or later. To check your version, run `getconf GNU_LIBC_VERSION`. Your desktop provides the display, system file picker and access to audio devices.
-
-If you downloaded an earlier file ending in `-x64.run` or `-arm64.run` and see a missing `GLIBC_2.38` or `GLIBC_2.39` error, switch to the new download above. The original files require glibc 2.39. [Verify the new Linux downloads](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS-glibc2.35.txt).
 
 First launch verifies and unpacks about 1.2 GB into `${XDG_CACHE_HOME:-$HOME/.cache}/sami-scribe/`. Later launches reuse those files. If your cache is mounted `noexec`, set `XDG_CACHE_HOME` to a private, writable directory that allows execution. You can delete the app’s cache after quitting. The app rebuilds it on demand.
 
