@@ -3,19 +3,44 @@ const $ = id => document.getElementById(id);
 const send = (cmd,extra={}) => window.ipc.postMessage(JSON.stringify({cmd,...extra}));
 let live=true, busy=false, file=null, segments=[], started=0, stopping=false;
 let usedSpeakers=false, notifyTimeout, lastRender=-1;
+let language=document.documentElement.lang;
+function t(key, values={}){
+  const text=catalog[language][key] ?? catalog.en[key] ?? "";
+  return text.replace(/\{(\w+)\}/g, (_,name)=>values[name]);
+}
+// Keep the key of each dynamic message so switching language during recording
+// preserves the current phase, progress, selected input and transcript.
+function label(id,key){
+  const el=$(id);
+  el.dataset.i18n=key;
+  el.textContent=t(key);
+}
+function localize(code){
+  language=Object.prototype.hasOwnProperty.call(catalog,code)?code:"en";
+  document.documentElement.lang=$("language").value=language;
+  document.querySelectorAll("[data-i18n]").forEach(el=>el.textContent=t(el.dataset.i18n));
+  document.querySelectorAll("[data-aria]").forEach(el=>el.setAttribute("aria-label",t(el.dataset.aria)));
+  document.querySelectorAll("[data-title]").forEach(el=>el.title=t(el.dataset.title));
+  $("device").options[0].text=t("systemMic");
+  controls();
+  render();
+}
+$("language").onchange=()=>{
+  localize($("language").value);
+  send("setLanguage",{language});
+};
 const pad=n=>String(n).padStart(2,"0");
 function clock(seconds,millis=false) {
   const ms=Math.round(seconds*1000), s=Math.floor(ms/1000);
   return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(":")+
     (millis ? ","+String(ms%1000).padStart(3,"0"):"");
 }
-function toast(message){
-  $("toast").textContent=message;
+function toast(key){
+  label("toast",key);
   $("toast").hidden=false;
   clearTimeout(notifyTimeout);
   notifyTimeout=setTimeout(()=>$("toast").hidden=true,3000);
 }
-function icon(name){return '<svg><use href="#'+name+'"/></svg>'}
 function controls(){
   $("recorder").hidden=!live;
   $("choose").hidden=live;
@@ -24,13 +49,17 @@ function controls(){
   for (const id of ["live","import","choose","device","speakers"]) $(id).disabled=busy;
   $("start").disabled=stopping || (!live&&!file);
   $("start").classList.toggle("stop",busy);
-  const title=stopping ? "Finishing…" : busy ? (live ? "Stop recording":"Cancel") : (live ? "Start recording":"Transcribe file");
-  $("start").innerHTML=icon(busy ? "stop":live ? "mic":"file")+"<span>"+title+"</span>";
-  $("filename").textContent=file ? file.name : "Choose an audio file";
-  $("fileinfo").textContent=file ? (file.size/1048576).toFixed(1)+" MB · Click to change" : "or drop a file here";
+  const title=stopping ? "finishing" : busy ? (live ? "stop":"cancel") : (live ? "start":"transcribeFile");
+  $("start").querySelector("use").setAttribute("href",busy ? "#stop":live ? "#mic":"#file");
+  $("start").querySelector("span").textContent=t(title);
+  $("filename").textContent=file ? file.name : t("chooseFile");
+  if(!file || !busy || live || !$("progress").hasAttribute("value")){
+    const size=file?(file.size/1048576).toLocaleString(language,{minimumFractionDigits:1,maximumFractionDigits:1}):"";
+    $("fileinfo").textContent=file ? t("fileSize",{size}) : t("dropHere");
+  }
   $("formats").hidden=!!file;
   $("choose").querySelector("use").setAttribute("href",file?"#file":"#upload");
-  $("speakerhint").textContent=busy?"Set before starting a session":segments.length&&!usedSpeakers?"Enable for the next transcription":"Separate speakers with Nemotron 3";
+  label("speakerhint",busy?"speakerBusy":segments.length&&!usedSpeakers?"speakerNext":"speakerHint");
   $("clear").disabled=!segments.length||busy;
   $("copyText").disabled=$("export").disabled=!segments.length;
 }
@@ -42,14 +71,13 @@ function chooseMode(isLive){
   if(!segments.length) resetEmpty();
 }
 function resetEmpty(){
-  $("emptytitle").textContent="Ready to transcribe";
-  $("emptyinfo").textContent=live?"Start recording or open an audio file to see your Northern Sámi transcript here.":
-    file?"Select Transcribe file to begin.":"Choose an audio file or drop it anywhere in this window.";
+  label("emptytitle","ready");
+  label("emptyinfo",live?"emptyMic":file?"emptySelected":"emptyFile");
 }
-function confirmDiscard(label,then){
+function confirmDiscard(action,then){
   if(!segments.length)return then();
-  $("confirmtitle").textContent=label==="Clear"?"Clear transcript?":"Replace the current transcript?";
-  $("replace").textContent=label;
+  label("confirmtitle",action==="clear"?"clearQuestion":"replaceQuestion");
+  label("replace",action);
   $("confirm").returnValue="cancel";
   $("confirm").onclose=()=>{if($("confirm").returnValue==="ok")then()};
   $("confirm").showModal();
@@ -74,11 +102,12 @@ function render(follow=false){
     if(showSpeakers&&s.speaker){
       const badge=document.createElement("b");
       badge.dataset.n=s.speaker;
-      badge.textContent="Speaker "+s.speaker;
+      badge.textContent=t("speaker",{n:s.speaker});
       meta.append(badge);
     }
     if(meta.childElementCount) row.append(meta);
     const line=document.createElement("p");
+    line.lang="se";
     line.textContent=s.text;
     total+=s.text.trim().split(/\s+/).filter(Boolean).length;
     row.append(line);
@@ -88,12 +117,12 @@ function render(follow=false){
   area.hidden=!segments.length;
   $("empty").hidden=!!segments.length;
   if(follow&&bottom)area.scrollTop=area.scrollHeight;
-  $("count").textContent=total+(total===1?" word":" words");
+  $("count").textContent=t(total===1?"word":"words",{n:total});
   $("clear").disabled=!segments.length||busy;
   $("copyText").disabled=$("export").disabled=!segments.length;
 }
 function formatTranscript(format){
-  const label=s=>$("speakers").checked&&s.speaker?"Speaker "+s.speaker+": ":"";
+  const label=s=>$("speakers").checked&&s.speaker?t("speaker",{n:s.speaker})+": ":"";
   if(format==="json")return JSON.stringify(segments.map(s=>({
     start:+s.start.toFixed(3),end:+s.end.toFixed(3),...($("speakers").checked&&s.speaker?{speaker:s.speaker}:{}),text:s.text,partial:s.partial
   })),null,2);
@@ -110,10 +139,10 @@ function begin(){
   usedSpeakers=$("speakers").checked;
   $("error").hidden=true;
   $("timer").textContent="00:00:00";
-  $("status").textContent="Loading models…";
-  $("emptytitle").textContent=live?"Preparing microphone…":"Transcribing audio…";
-  $("emptyinfo").textContent="Processing on this device.";
-  $("state").textContent="Starting";
+  label("status","loading");
+  label("emptytitle",live?"preparing":"processingFile");
+  label("emptyinfo","processing");
+  label("state","starting");
   $("progress").hidden=live;
   $("progress").removeAttribute("value");
   segments=[];
@@ -129,18 +158,21 @@ function finish(message){
   stopping=false;
   $("meter").hidden=$("progress").hidden=true;
   $("recorder").classList.remove("recording");
-  $("status").textContent=message?"Recording stopped":live?"Recording ended":"Ready to record";
-  $("state").textContent=message?"Stopped":cancelled?"Cancelled":"Complete";
+  label("status",message?"recordingStopped":live?"recordingEnded":"readyRecord");
+  label("state",message?"stopped":cancelled?"cancelled":"complete");
   controls();
   if(message){
-    $("error").textContent=message;
+    label("errorMessage",message.key);
+    $("detail").textContent=message.detail||"";
+    $("diagnostic").hidden=!message.detail;
+    $("diagnostic").open=false;
     $("error").hidden=false;
   }
   if(!segments.length){
     resetEmpty();
     if(!message&&!cancelled){
-      $("emptytitle").textContent="No speech detected";
-      $("emptyinfo").textContent=live?"Check your microphone and try again.":"Try a different audio file.";
+      label("emptytitle","noSpeech");
+      label("emptyinfo",live?"retryMic":"retryFile");
     }
   }
 }
@@ -150,7 +182,7 @@ window.receive=msg=>{
   switch(msg.event){
     case "devices":{
       const current=$("device").value;
-      $("device").replaceChildren(new Option("System microphone",""),...msg.names.map(n=>new Option(n,n)));
+      $("device").replaceChildren(new Option(t("systemMic"),""),...msg.names.map(n=>new Option(n,n)));
       if(msg.names.includes(current))$("device").value=current;
       break;
     }
@@ -161,10 +193,10 @@ window.receive=msg=>{
       if(stopping)break;
       $("recorder").classList.add("recording");
       started=performance.now();
-      $("status").textContent="Recording";
-      $("emptytitle").textContent="Listening…";
-      $("emptyinfo").textContent="Your words will appear here as you speak.";
-      $("state").textContent="Live";
+      label("status","recording");
+      label("emptytitle","listening");
+      label("emptyinfo","asYouSpeak");
+      label("state","live");
       peaks.fill(0);
       $("meter").hidden=false;
       break;
@@ -177,15 +209,15 @@ window.receive=msg=>{
       if(stopping)break;
       if(msg.total)$("progress").value=Math.min(msg.pos/msg.total,1);
       $("fileinfo").textContent=clock(msg.pos)+(msg.total?" / "+clock(msg.total):"");
-      $("state").textContent="Transcribing";
+      label("state","transcribing");
       break;
     case "text":
       segments=msg.segments;
       render(true);
       break;
     case "done":finish();break;
-    case "error":finish(msg.message);break;
-    case "toast":toast(msg.message);break;
+    case "error":finish(msg);break;
+    case "toast":toast(msg.key);break;
   }
 };
 $("live").onclick=()=>{chooseMode(true);send("devices")};
@@ -194,11 +226,11 @@ $("choose").onclick=()=>send("choose");
 $("timestamps").onchange=()=>render();
 $("speakers").onchange=()=>{render();controls()};
 $("start").onclick=()=>{
-  if(!busy)return confirmDiscard("Replace",begin);
+  if(!busy)return confirmDiscard("replace",begin);
   stopping=true;
   started=0;
-  $("status").textContent="Finishing…";
-  $("state").textContent=live?"Finishing":"Cancelling";
+  label("status","finishing");
+  label("state",live?"finishing":"cancelling");
   $("meter").hidden=true;
   controls();
   send("stop");
@@ -206,17 +238,17 @@ $("start").onclick=()=>{
 $("copyText").onclick=()=>send("copy",{text:formatTranscript("txt")});
 $("export").onclick=e=>{e.stopPropagation();menu($("menu").hidden)};
 $("menu").onclick=e=>{
-  const format=e.target.dataset.format;
+  const format=e.target.closest("button")?.dataset.format;
   if(format)send("save",{text:formatTranscript(format),format});
 };
 document.addEventListener("click",()=>menu(false));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
-$("clear").onclick=()=>confirmDiscard("Clear",()=>{
+$("clear").onclick=()=>confirmDiscard("clear",()=>{
   segments=[];
   $("error").hidden=true;
   $("timer").textContent="00:00:00";
-  $("status").textContent="Ready to record";
-  $("state").textContent="";
+  label("status","readyRecord");
+  label("state","");
   controls();render();resetEmpty();
 });
 $("about").onclick=()=>$("credits").showModal();
@@ -225,5 +257,5 @@ setInterval(()=>{
   const seconds=Math.floor((performance.now()-started)/1000);
   if(seconds!==lastRender){$("timer").textContent=clock(seconds);lastRender=seconds}
 },200);
-controls();
+localize(language);
 send("ready");

@@ -113,6 +113,37 @@ pub fn devices() -> Vec<String> {
         .collect()
 }
 
+#[derive(Debug)]
+pub enum CaptureIssue {
+    #[cfg(target_os = "macos")]
+    Permission,
+    Backlog,
+}
+
+impl CaptureIssue {
+    pub fn key(&self) -> &'static str {
+        match self {
+            #[cfg(target_os = "macos")]
+            Self::Permission => "micPermission",
+            Self::Backlog => "backlog",
+        }
+    }
+}
+
+impl std::fmt::Display for CaptureIssue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            #[cfg(target_os = "macos")]
+            Self::Permission => {
+                "Allow Sámi Scribe in System Settings → Privacy & Security → Microphone."
+            }
+            Self::Backlog => "Audio processing fell behind. Try disabling speaker labels.",
+        })
+    }
+}
+
+impl std::error::Error for CaptureIssue {}
+
 pub fn record(
     device: Option<&str>,
     engine: &mut Session,
@@ -126,7 +157,7 @@ pub fn record(
         }
         ensure!(
             unsafe { request_microphone() } == 1,
-            "Allow Sámi Scribe in System Settings → Privacy & Security → Microphone."
+            CaptureIssue::Permission
         );
     }
     if stop.load(Ordering::Acquire) {
@@ -146,10 +177,10 @@ pub fn record(
     let rate = supported.sample_rate().0 as usize;
     let channels = supported.channels() as usize;
     let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(2048);
-    let (error_tx, errors) = mpsc::channel::<String>();
+    let (error_tx, errors) = mpsc::channel::<anyhow::Error>();
     let failed = error_tx.clone();
     let on_error = move |e: cpal::StreamError| {
-        let _ = failed.send(e.to_string());
+        let _ = failed.send(e.into());
     };
     let stopped = stop.clone();
     let send = move |mono: Vec<f32>| {
@@ -157,8 +188,7 @@ pub fn record(
             return;
         }
         if tx.try_send(mono).is_err() {
-            let _ =
-                error_tx.send("Audio processing fell behind. Try disabling speaker labels.".into());
+            let _ = error_tx.send(CaptureIssue::Backlog.into());
             stopped.store(true, Ordering::Release);
         }
     };
@@ -200,7 +230,7 @@ pub fn record(
     let mut peak = 0f32;
     while !stop.load(Ordering::Acquire) {
         if let Ok(e) = errors.try_recv() {
-            bail!("Microphone error. {e}")
+            return Err(e);
         }
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(data) => {
@@ -223,7 +253,7 @@ pub fn record(
     drop(stream);
     // Stop taking new samples, then drain everything already captured.
     if let Ok(e) = errors.try_recv() {
-        bail!("{e}")
+        return Err(e);
     }
     for data in rx.try_iter() {
         if let Some(t) = engine.feed(&data, rate, false)? {

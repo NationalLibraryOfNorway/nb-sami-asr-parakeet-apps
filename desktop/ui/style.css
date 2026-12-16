@@ -105,3 +105,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;user-select:text;-
   header{height:60px}main{padding-block:15px}.source{padding:14px;gap:12px}.scene{height:26vh}.clock{margin-top:13px;font-size:32px}
   .options label{padding:13px 0}aside{gap:12px}#choose{height:calc(26vh + 56px)}.toolbar{height:64px}
 }
+header .locale{height:36px;width:185px;flex-shrink:0;color:var(--teal)}
+.locale select{font-size:13px;font-weight:550;padding:0 29px 0 35px}
+.locale svg{left:10px;width:16px;height:16px;color:inherit}
+.locale svg:last-child{right:9px}
+.locale:hover{background:#f4f8f7}
+#diagnostic{margin-top:5px;font-size:13px;overflow-wrap:anywhere;max-height:92px;overflow:auto}
+#diagnostic summary{cursor:pointer}
+#detail{padding-top:5px}
+#menu button{white-space:nowrap}
+@media(max-width:960px){
+  header{gap:9px}
+  .privacy{font-size:12px}
+  .toolbar{padding-inline:14px;gap:6px}
+  .toolbar>button{padding-inline:9px}
+  .toolbar h2{font-size:17px}
+}
+@media(max-width:870px){
+  .privacy{display:none}
+}
+@media(max-height:650px){
+  .source{padding:11px;gap:9px}
+  .options{padding-inline:13px}
+  .options label{padding:9px 0;gap:8px}
+  aside{gap:9px}
+}

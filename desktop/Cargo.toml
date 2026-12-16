@@ -1,6 +1,6 @@
 [package]
 name = "sami-scribe"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [dependencies]
@@ -8,6 +8,7 @@ sami = { path = "../core" }
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
+dirs = "6"
 symphonia = { version = "0.5.5", features = ["all"] }
 cpal = "0.16"
 tao = "0.34"
