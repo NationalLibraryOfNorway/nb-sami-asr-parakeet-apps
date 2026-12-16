@@ -60,7 +60,8 @@ def windows_bundle(temp):
     (dest / "Start here.txt").write_text(
         "Extract the whole ZIP and open sami-scribe.exe. Keep the models folder next to it.\n"
         "The desktop interface uses Microsoft Edge WebView2. Both models run offline.\n"
-        "Select Audio file and Transcribe file, or Live mic and Start recording.\n"
+        "Choose Audio file to preview and transcribe a file, or Live mic to record.\n"
+        "Select a timestamped segment to play from it. Export as TXT, JSON, SRT or VTT.\n"
         "Turn on Speaker labels before you start. See NOTICE.txt for credits.\n",
         encoding="utf-8",
     )

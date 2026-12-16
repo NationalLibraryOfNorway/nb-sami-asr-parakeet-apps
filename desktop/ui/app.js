@@ -41,7 +41,91 @@ function toast(key){
   clearTimeout(notifyTimeout);
   notifyTimeout=setTimeout(()=>$("toast").hidden=true,3000);
 }
+// The native player owns audio. Track only the active source and its clock here.
+// Metadata can arrive just before the file/recording notification.
+let source=null, playback=null, pendingClock=null, current=-1, scrubbing=false;
+const playerClock=seconds=>clock(seconds).replace(/^00:/,"");
+function setSource(id){
+  source=id;
+  playback=id && pendingClock?.source===id ? pendingClock : null;
+  pendingClock=null;
+  scrubbing=false;
+  updatePlayer();
+}
+function updatePlayer(){
+  $("player").hidden=busy||!source;
+  const key=playback?.playing?"pause":"play";
+  $("togglePlay").querySelector("use").setAttribute("href","#"+key+"Icon");
+  $("togglePlay").title=t(key);
+  $("togglePlay").querySelector("span").textContent=t(key);
+  const duration=playback?.duration;
+  $("duration").textContent=duration>0?playerClock(duration):"--:--";
+  $("seek").disabled=!(duration>0);
+  $("seek").max=duration || 1;
+  if(!scrubbing){
+    const pos=playback?.position || 0;
+    $("elapsed").textContent=playerClock(pos);
+    $("seek").value=pos;
+    $("seek").setAttribute("aria-valuetext",playerClock(pos));
+    highlight(pos);
+  }
+}
+function highlight(pos){
+  let index=-1;
+  if(!busy && source && playback?.playing && !playback.ended){
+    let low=0, high=segments.length;
+    while(low<high){
+      const mid=(low+high)>>>1;
+      if(segments[mid].start<=pos)low=mid+1;
+      else high=mid;
+    }
+    if(low && pos<segments[low-1].end)index=low-1;
+  }
+  if(index===current)return;
+  const area=$("text");
+  const old=area.children[current];
+  if(old){old.classList.remove("current");old.removeAttribute("aria-current")}
+  current=index;
+  if(index<0)return;
+  const row=area.children[index];
+  row.classList.add("current");
+  row.setAttribute("aria-current","true");
+  const target=row.getBoundingClientRect(), view=area.getBoundingClientRect();
+  if(target.top<view.top || target.bottom>view.bottom)
+    row.scrollIntoView({block:"center",behavior:"instant"});
+}
+function listen(from){
+  if(!source || busy)return;
+  send("play",{from:from??(playback?.ended?0:null)});
+}
+$("togglePlay").onclick=()=>playback?.playing?send("pause"):listen();
+$("restart").onclick=()=>listen(0);
+$("seek").oninput=()=>{
+  scrubbing=true;
+  const value=playerClock(+$("seek").value);
+  $("elapsed").textContent=value;
+  $("seek").setAttribute("aria-valuetext",value);
+};
+$("seek").onchange=()=>{
+  scrubbing=false;
+  send("seek",{seconds:+$("seek").value});
+};
+$("seek").onpointercancel=()=>{scrubbing=false;updatePlayer()};
+function makeJump(row,s){
+  row.tabIndex=0;
+  row.classList.add("jump");
+  row.setAttribute("role","button");
+  row.title=t("playFrom",{time:clock(s.start)});
+  row.onclick=()=>{if(!window.getSelection()?.toString())listen(s.start)};
+  row.onkeydown=e=>{
+    if(e.key==="Enter"||e.key===" "){
+      e.preventDefault();
+      if(!e.repeat)listen(s.start);
+    }
+  };
+}
 function controls(){
+  updatePlayer();
   $("recorder").hidden=!live;
   $("choose").hidden=live;
   $("live").setAttribute("aria-pressed",String(live));
@@ -58,9 +142,12 @@ function controls(){
     $("fileinfo").textContent=file ? t("fileSize",{size}) : t("dropHere");
   }
   $("formats").hidden=!!file;
+  $("change").hidden=!file||busy;
+  $("choose").classList.toggle("selected",!!file);
+  $("choose").title=file?file.name:"";
   $("choose").querySelector("use").setAttribute("href",file?"#file":"#upload");
   label("speakerhint",busy?"speakerBusy":segments.length&&!usedSpeakers?"speakerNext":"speakerHint");
-  $("clear").disabled=!segments.length||busy;
+  $("clear").disabled=(!segments.length&&(!source||file!==null))||busy;
   $("copyText").disabled=$("export").disabled=!segments.length;
 }
 function chooseMode(isLive){
@@ -74,12 +161,12 @@ function resetEmpty(){
   label("emptytitle","ready");
   label("emptyinfo",live?"emptyMic":file?"emptySelected":"emptyFile");
 }
-function confirmDiscard(action,then){
-  if(!segments.length)return then();
+function confirmDiscard(action,then,cancel=()=>{}){
+  if(!segments.length && !(source&&!file))return then();
   label("confirmtitle",action==="clear"?"clearQuestion":"replaceQuestion");
   label("replace",action);
   $("confirm").returnValue="cancel";
-  $("confirm").onclose=()=>{if($("confirm").returnValue==="ok")then()};
+  $("confirm").onclose=()=>($("confirm").returnValue==="ok"?then:cancel)();
   $("confirm").showModal();
 }
 function render(follow=false){
@@ -98,6 +185,7 @@ function render(follow=false){
       time.textContent=clock(s.start);
       time.title=clock(s.start,true)+" – "+clock(s.end,true);
       meta.append(time);
+      if(source&&!busy)makeJump(row,s);
     }
     if(showSpeakers&&s.speaker){
       const badge=document.createElement("b");
@@ -113,12 +201,14 @@ function render(follow=false){
     row.append(line);
     fragment.append(row);
   }
+  current=-1;
   area.replaceChildren(fragment);
   area.hidden=!segments.length;
   $("empty").hidden=!!segments.length;
   if(follow&&bottom)area.scrollTop=area.scrollHeight;
+  highlight(playback?.position||0);
   $("count").textContent=t(total===1?"word":"words",{n:total});
-  $("clear").disabled=!segments.length||busy;
+  $("clear").disabled=(!segments.length&&(!source||file!==null))||busy;
   $("copyText").disabled=$("export").disabled=!segments.length;
 }
 function formatTranscript(format){
@@ -126,7 +216,17 @@ function formatTranscript(format){
   if(format==="json")return JSON.stringify(segments.map(s=>({
     start:+s.start.toFixed(3),end:+s.end.toFixed(3),...($("speakers").checked&&s.speaker?{speaker:s.speaker}:{}),text:s.text,partial:s.partial
   })),null,2);
-  if(format==="srt")return segments.map((s,i)=>[i+1,clock(s.start,true)+" --> "+clock(Math.max(s.end,s.start+.08),true),label(s)+s.text].join("\n")).join("\n\n")+"\n";
+  if(format==="srt"||format==="vtt"){
+    const vtt=format==="vtt";
+    const stamp=seconds=>clock(seconds,true).replace(",",vtt?".":",");
+    const cues=segments.map((s,i)=>{
+      const timing=stamp(s.start)+" --> "+stamp(Math.max(s.end,s.start+.08));
+      let text=(label(s)+s.text).replace(/\s*\r?\n\s*/g," ").trim();
+      if(vtt)text=text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      return (vtt?"":(i+1)+"\n")+timing+"\n"+text;
+    });
+    return (vtt?"WEBVTT\n\n":"")+cues.join("\n\n")+"\n";
+  }
   return segments.map(s=>($("timestamps").checked?"["+clock(s.start)+"] ":"")+label(s)+s.text).join("\n");
 }
 function menu(open){
@@ -135,6 +235,8 @@ function menu(open){
 }
 function begin(){
   busy=true;
+  if(live){file=null;setSource(null)}
+  else if(playback)playback={...playback,playing:false,position:0,ended:false};
   stopping=false;
   usedSpeakers=$("speakers").checked;
   $("error").hidden=true;
@@ -160,7 +262,7 @@ function finish(message){
   $("recorder").classList.remove("recording");
   label("status",message?"recordingStopped":live?"recordingEnded":"readyRecord");
   label("state",message?"stopped":cancelled?"cancelled":"complete");
-  controls();
+  controls();render();
   if(message){
     label("errorMessage",message.key);
     $("detail").textContent=message.detail||"";
@@ -187,7 +289,28 @@ window.receive=msg=>{
       break;
     }
     case "about":$("notice").textContent=msg.notice;break;
-    case "file":file=msg;chooseMode(false);break;
+    case "offerFile":{
+      if(busy||document.querySelector("dialog[open]"))send("acceptFile",{accept:false});
+      else confirmDiscard("replace",()=>send("acceptFile",{accept:true}),()=>send("acceptFile",{accept:false}));
+      break;
+    }
+    case "file":
+      segments=[];
+      file=msg;
+      setSource(msg.source);
+      label("state","");
+      chooseMode(false);
+      render();
+      break;
+    case "playback":
+      if(msg.source!==source){
+        if(!pendingClock||msg.source>=pendingClock.source)pendingClock=msg;
+        break;
+      }
+      playback=msg;
+      updatePlayer();
+      if(msg.error)toast("playbackError");
+      break;
     case "drag":$("drag").hidden=busy||!msg.over;break;
     case "listening":
       if(stopping)break;
@@ -215,7 +338,10 @@ window.receive=msg=>{
       segments=msg.segments;
       render(true);
       break;
-    case "done":finish();break;
+    case "done":
+      if(msg.source)setSource(msg.source);
+      finish();
+      break;
     case "error":finish(msg);break;
     case "toast":toast(msg.key);break;
   }
@@ -244,6 +370,8 @@ $("menu").onclick=e=>{
 document.addEventListener("click",()=>menu(false));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
 $("clear").onclick=()=>confirmDiscard("clear",()=>{
+  send("clear");
+  setSource(file?.source??null);
   segments=[];
   $("error").hidden=true;
   $("timer").textContent="00:00:00";

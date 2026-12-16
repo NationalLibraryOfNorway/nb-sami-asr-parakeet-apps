@@ -4,6 +4,7 @@
 )]
 mod audio;
 mod language;
+mod playback;
 
 use anyhow::{Context, Result};
 use audio::Update;
@@ -60,6 +61,16 @@ enum Action {
         language: String,
     },
     Choose,
+    AcceptFile {
+        accept: bool,
+    },
+    Play {
+        from: Option<f64>,
+    },
+    Pause,
+    Seek {
+        seconds: f64,
+    },
     Clear,
     Start {
         live: bool,
@@ -80,7 +91,7 @@ enum Message {
     Command(Action),
     File(PathBuf),
     Ui(Value),
-    Done(Result<(), JobFailure>),
+    Done(Result<Option<playback::Source>, JobFailure>),
 }
 fn send(proxy: &EventLoopProxy<Message>, value: Value) {
     let _ = proxy.send_event(Message::Ui(value));
@@ -97,13 +108,13 @@ fn job(
     speakers: bool,
     device: Option<String>,
     stop: Arc<AtomicBool>,
-) -> Result<(), JobFailure> {
+) -> Result<Option<playback::Source>, JobFailure> {
     let mut session = engine(speakers, file.is_none()).map_err(|error| JobFailure {
         key: "modelError",
         detail: format!("{error:#}"),
     })?;
     if stop.load(Ordering::Acquire) {
-        return Ok(());
+        return Ok(None);
     }
     let emit = |ev| {
         send(
@@ -119,10 +130,12 @@ fn job(
         )
     };
     if let Some(path) = file {
-        audio::file(&path, &mut session, &stop, emit).map_err(|error| JobFailure {
-            key: "fileError",
-            detail: format!("{error:#}"),
-        })
+        audio::file(&path, &mut session, &stop, emit)
+            .map(|_| None)
+            .map_err(|error| JobFailure {
+                key: "fileError",
+                detail: format!("{error:#}"),
+            })
     } else {
         audio::record(device.as_deref(), &mut session, stop, emit).map_err(|error| {
             let key = error
@@ -139,17 +152,18 @@ fn job(
 struct App {
     language: Language,
     selection: Option<PathBuf>,
+    pending: Option<PathBuf>,
+    player: playback::Player,
     running: Option<Arc<AtomicBool>>,
     clipboard: Option<arboard::Clipboard>,
 }
 impl App {
     fn select(&mut self, proxy: &EventLoopProxy<Message>, path: PathBuf) {
-        if self.running.is_none() && path.is_file() {
-            send(
-                proxy,
-                json!({"event":"file","name":path.file_name().unwrap_or_default().to_string_lossy(),"size":path.metadata().map_or(0,|m|m.len())}),
-            );
-            self.selection = Some(path);
+        if self.running.is_none() && self.pending.is_none() && path.is_file() {
+            // Keep the current transcript and its playback source paired until
+            // the user confirms a replacement, including a drag-and-drop.
+            self.pending = Some(path);
+            send(proxy, json!({"event":"offerFile"}));
         }
     }
     fn act(&mut self, proxy: &EventLoopProxy<Message>, action: Action) -> Result<()> {
@@ -176,21 +190,55 @@ impl App {
             Action::Save { text, format } => {
                 let (name, ext) = match format.as_str() {
                     "srt" => (self.language.text("subtitles"), "srt"),
+                    "vtt" => ("WebVTT", "vtt"),
                     "json" => ("JSON", "json"),
                     _ => (self.language.text("plain"), "txt"),
                 };
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(mut path) = rfd::FileDialog::new()
                     .add_filter(name, &[ext])
                     .set_file_name(format!("{}.{ext}", self.language.text("transcript")))
                     .save_file()
                 {
+                    if path.extension().is_none() {
+                        path.set_extension(ext);
+                        anyhow::ensure!(
+                            !path.exists(),
+                            "A file with this extension already exists"
+                        );
+                    }
                     std::fs::write(path, text).context("Could not save transcript")?;
                     send(proxy, json!({"event":"toast","key":"saved"}));
                 }
             }
+            Action::AcceptFile { accept } => {
+                if let Some(path) = self
+                    .pending
+                    .take()
+                    .filter(|_| accept && self.running.is_none())
+                {
+                    let source = self.player.load(Some(playback::Source::File(path.clone())));
+                    send(
+                        proxy,
+                        json!({"event":"file","source":source,
+                        "name":path.file_name().unwrap_or_default().to_string_lossy(),
+                        "size":path.metadata().map_or(0,|m|m.len())}),
+                    );
+                    self.selection = Some(path);
+                }
+            }
             _ if self.running.is_some() => (),
-            Action::Clear => self.selection = None,
+            Action::Play { from } => self.player.play(from),
+            Action::Pause => self.player.pause(),
+            Action::Seek { seconds } => self.player.seek(seconds),
+            Action::Clear => {
+                if self.selection.is_some() {
+                    self.player.stop();
+                } else {
+                    self.player.load(None);
+                }
+            }
             Action::Choose => {
+                self.player.pause();
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter(
                         self.language.text("audio"),
@@ -218,6 +266,12 @@ impl App {
                             .context("Select an audio file first")?,
                     )
                 };
+                if live {
+                    self.selection = None;
+                    self.player.load(None);
+                } else {
+                    self.player.stop();
+                }
                 let stop = Arc::new(AtomicBool::new(false));
                 self.running = Some(stop.clone());
                 let p = proxy.clone();
@@ -303,9 +357,12 @@ fn desktop() -> Result<()> {
     };
     #[cfg(not(target_os = "linux"))]
     let web = builder.build(&window)?;
+    let playback_proxy = proxy.clone();
     let mut app = App {
         language,
         selection: None,
+        pending: None,
+        player: playback::Player::new(move |event| send(&playback_proxy, event)),
         running: None,
         clipboard: None,
     };
@@ -349,7 +406,10 @@ fn desktop() -> Result<()> {
                 Message::Done(result) => {
                     app.running = None;
                     match result {
-                        Ok(()) => send(&proxy, json!({"event":"done"})),
+                        Ok(recording) => {
+                            let source = recording.map(|audio| app.player.load(Some(audio)));
+                            send(&proxy, json!({"event":"done","source":source}));
+                        }
                         Err(e) => send(
                             &proxy,
                             json!({"event":"error","key":e.key,"detail":e.detail}),

@@ -19,6 +19,10 @@
   <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M5 6l1 14h12l1-14M9 6V3h6v3m-5 4v6m4-6v6"/></symbol>
   <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  <symbol id="playIcon" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="restartIcon" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+  <symbol id="switchIcon" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
   <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
   <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
 </defs></svg>
@@ -78,7 +82,7 @@
         </div>
         <label class="picker"><svg><use href="#mic"/></svg><select id="device" data-aria="input"><option value=""></option></select><svg><use href="#chevron"/></svg></label>
       </div>
-      <button id="choose" hidden><span class="uploadIcon"><svg><use href="#upload"/></svg></span><strong id="filename"></strong><span id="fileinfo"></span><small id="formats" data-i18n="formats"></small><progress hidden id="progress"></progress></button>
+      <button id="choose" hidden><span class="uploadIcon"><svg><use href="#upload"/></svg></span><strong id="filename"></strong><span id="fileinfo"></span><small id="formats" data-i18n="formats"></small><span id="change" hidden><svg><use href="#switchIcon"/></svg><span data-i18n="changeFile"></span></span><progress hidden id="progress"></progress></button>
       <button id="start" class="primary"><svg><use href="#mic"/></svg><span></span></button>
     </section>
     <section class="options">
@@ -91,7 +95,14 @@
       <h2 data-i18n="transcript"></h2><span class="spacer"></span>
       <button id="copyText" disabled><svg><use href="#copy"/></svg><span data-i18n="copy"></span></button>
       <button id="export" disabled aria-expanded="false"><svg><use href="#down"/></svg><span data-i18n="export"></span><svg><use href="#chevron"/></svg></button>
-      <div id="menu" hidden><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button></div>
+      <div id="menu" hidden><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="vtt">WebVTT (.vtt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button></div>
+    </div>
+    <div id="player" hidden>
+      <button id="togglePlay" data-title="play"><svg aria-hidden="true"><use href="#playIcon"/></svg><span data-i18n="play"></span></button>
+      <button id="restart" class="icon" data-title="restart" data-aria="restart"><svg><use href="#restartIcon"/></svg></button>
+      <time id="elapsed">00:00</time>
+      <input id="seek" type="range" min="0" max="1" step="0.01" value="0" disabled data-aria="position">
+      <time id="duration">--:--</time>
     </div>
     <div id="error" hidden role="alert"><span id="errorMessage"></span><details id="diagnostic"><summary data-i18n="details"></summary><div id="detail"></div></details></div>
     <div id="empty">

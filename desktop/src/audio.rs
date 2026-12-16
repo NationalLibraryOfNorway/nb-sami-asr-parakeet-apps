@@ -13,7 +13,15 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use symphonia::core::{audio::SampleBuffer, errors::Error, io::MediaSourceStream, probe::Hint};
+use symphonia::core::{
+    audio::SampleBuffer,
+    codecs::Decoder,
+    errors::Error,
+    formats::{FormatReader, SeekMode, SeekTo},
+    io::MediaSourceStream,
+    probe::Hint,
+    units::TimeBase,
+};
 
 pub enum Update {
     Text(Transcript),
@@ -22,34 +30,120 @@ pub enum Update {
     Meter(f32),
 }
 
+// Keep playback and recognition on the same track and decoded sample timeline.
+pub struct Reader {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn Decoder>,
+    id: u32,
+    timebase: Option<TimeBase>,
+    start: u64,
+    pub duration: Option<f64>,
+}
+
+impl Reader {
+    pub fn open(path: &Path) -> Result<Self> {
+        let source = MediaSourceStream::new(
+            Box::new(File::open(path).context("Could not open this audio file")?),
+            Default::default(),
+        );
+        let mut hint = Hint::new();
+        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            hint.with_extension(ext);
+        }
+        let format = symphonia::default::get_probe()
+            .format(&hint, source, &Default::default(), &Default::default())
+            .context("Unsupported audio. Try WAV, MP3, M4A or FLAC")?
+            .format;
+        let (track, decoder) = format
+            .tracks()
+            .iter()
+            .find_map(|track| {
+                symphonia::default::get_codecs()
+                    .make(&track.codec_params, &Default::default())
+                    .ok()
+                    .map(|decoder| (track, decoder))
+            })
+            .context("No supported audio track. Try a PCM WAV file")?;
+        let params = &track.codec_params;
+        let timebase = params
+            .time_base
+            .filter(|t| t.numer > 0 && t.denom > 0)
+            .or_else(|| {
+                params
+                    .sample_rate
+                    .filter(|r| *r > 0)
+                    .map(|r| TimeBase::new(1, r))
+            });
+        let duration = timebase
+            .zip(params.n_frames.filter(|n| *n > 0))
+            .map(|(tb, n)| {
+                let time = tb.calc_time(n);
+                time.seconds as f64 + time.frac
+            });
+        Ok(Self {
+            id: track.id,
+            start: params.start_ts,
+            format,
+            decoder,
+            timebase,
+            duration,
+        })
+    }
+
+    // Seek to a packet before the target, allowing codec preroll. The caller
+    // discards the remaining samples. Unindexed formats can decode from zero.
+    pub fn seek(&mut self, seconds: f64) -> Result<f64> {
+        let tb = self.timebase.context("Missing track timebase")?;
+        let ts = tb.calc_timestamp(seconds.into()).saturating_add(self.start);
+        let hit = self.format.seek(
+            SeekMode::Accurate,
+            SeekTo::TimeStamp {
+                track_id: self.id,
+                ts,
+            },
+        )?;
+        self.decoder.reset();
+        let actual = tb.calc_time(hit.actual_ts.saturating_sub(self.start));
+        Ok(actual.seconds as f64 + actual.frac)
+    }
+
+    pub fn next(&mut self) -> Result<Option<(usize, Vec<f32>)>> {
+        let packet = loop {
+            match self.format.next_packet() {
+                Ok(p) if p.track_id() == self.id => break p,
+                Ok(_) => continue,
+                Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return Ok(None)
+                }
+                Err(e) => return Err(e.into()),
+            }
+        };
+        let decoded = self
+            .decoder
+            .decode(&packet)
+            .context("Could not decode audio data")?;
+        let spec = *decoded.spec();
+        let rate = spec.rate as usize;
+        let channels = spec.channels.count();
+        ensure!(channels > 0 && rate > 0, "Invalid audio format");
+        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        buf.copy_interleaved_ref(decoded);
+        let mono = buf
+            .samples()
+            .chunks_exact(channels)
+            .map(|c| c.iter().sum::<f32>() / channels as f32)
+            .collect();
+        Ok(Some((rate, mono)))
+    }
+}
+
 pub fn file(
     path: &Path,
     engine: &mut Session,
     stop: &AtomicBool,
     mut emit: impl FnMut(Update),
 ) -> Result<()> {
-    let source = MediaSourceStream::new(
-        Box::new(File::open(path).context("Could not open this audio file")?),
-        Default::default(),
-    );
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-    let mut format = symphonia::default::get_probe()
-        .format(&hint, source, &Default::default(), &Default::default())
-        .context("Unsupported audio. Try WAV, MP3, M4A or FLAC")?
-        .format;
-    let (id, frames, mut decoder) = format
-        .tracks()
-        .iter()
-        .find_map(|track| {
-            symphonia::default::get_codecs()
-                .make(&track.codec_params, &Default::default())
-                .ok()
-                .map(|decoder| (track.id, track.codec_params.n_frames, decoder))
-        })
-        .context("No supported audio track. Try a PCM WAV file")?;
+    let mut reader = Reader::open(path)?;
     let mut count = 0u64;
     let mut rate = 0;
     let mut last_time = Instant::now();
@@ -57,28 +151,10 @@ pub fn file(
         if stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(e.into()),
+        let Some((sample_rate, mono)) = reader.next()? else {
+            break;
         };
-        if packet.track_id() != id {
-            continue;
-        }
-        let decoded = decoder
-            .decode(&packet)
-            .context("Could not decode audio data")?;
-        let spec = *decoded.spec();
-        rate = spec.rate as usize;
-        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-        buf.copy_interleaved_ref(decoded);
-        let channels = spec.channels.count();
-        ensure!(channels > 0 && rate > 0, "Invalid audio format");
-        let mono: Vec<_> = buf
-            .samples()
-            .chunks_exact(channels)
-            .map(|c| c.iter().sum::<f32>() / channels as f32)
-            .collect();
+        rate = sample_rate;
         for block in mono.chunks(rate) {
             count += block.len() as u64;
             if let Some(t) = engine.feed(block, rate, false)? {
@@ -87,7 +163,7 @@ pub fn file(
             if last_time.elapsed().as_millis() > 150 || count == block.len() as u64 {
                 emit(Update::FileProgress(
                     count as f64 / rate as f64,
-                    frames.filter(|v| *v > 0).map(|v| v as f64 / rate as f64),
+                    reader.duration,
                 ));
                 last_time = Instant::now();
             }
@@ -149,7 +225,7 @@ pub fn record(
     engine: &mut Session,
     stop: Arc<AtomicBool>,
     mut emit: impl FnMut(Update),
-) -> Result<()> {
+) -> Result<Option<crate::playback::Source>> {
     #[cfg(target_os = "macos")]
     {
         extern "C" {
@@ -161,7 +237,7 @@ pub fn record(
         );
     }
     if stop.load(Ordering::Acquire) {
-        return Ok(());
+        return Ok(None);
     }
     let host = cpal::default_host();
     let mic = match device.filter(|d| !d.is_empty()) {
@@ -228,6 +304,13 @@ pub fn record(
     emit(Update::Listening);
     let mut last = Instant::now();
     let mut peak = 0f32;
+    // Keep only the samples actually fed into this session. Conversion and
+    // allocation happen off the real-time input callback, never on disk.
+    let mut recording = Vec::new();
+    let mut feed = |data: &[f32]| -> Result<_> {
+        recording.extend(data.iter().map(|&x| x.clamp(-1., 1.).to_sample::<i16>()));
+        engine.feed(data, rate, false)
+    };
     while !stop.load(Ordering::Acquire) {
         if let Ok(e) = errors.try_recv() {
             return Err(e);
@@ -242,7 +325,7 @@ pub fn record(
                     peak = 0.;
                     last = Instant::now();
                 }
-                if let Some(t) = engine.feed(&data, rate, false)? {
+                if let Some(t) = feed(&data)? {
                     emit(Update::Text(t))
                 }
             }
@@ -256,14 +339,19 @@ pub fn record(
         return Err(e);
     }
     for data in rx.try_iter() {
-        if let Some(t) = engine.feed(&data, rate, false)? {
+        if let Some(t) = feed(&data)? {
             emit(Update::Text(t))
         }
     }
     if let Some(t) = engine.feed(&[], rate, true)? {
         emit(Update::Text(t))
     }
-    Ok(())
+    Ok(
+        (!recording.is_empty()).then_some(crate::playback::Source::Recording {
+            rate,
+            samples: recording,
+        }),
+    )
 }
 
 #[cfg(test)]
