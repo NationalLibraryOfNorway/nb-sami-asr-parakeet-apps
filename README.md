@@ -1,4 +1,8 @@
-# Sámi Scribe
+<p align="center">
+  <img src="assets/icon.png" width="96" height="96" alt="The Sámi flag in an audio waveform">
+</p>
+
+<h1 align="center">Sámi Scribe</h1>
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a system webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
