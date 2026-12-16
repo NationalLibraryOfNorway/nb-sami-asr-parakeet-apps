@@ -117,11 +117,7 @@ Description: Offline Northern Sámi transcription
     return temp / "extracted/usr/lib/sami-scribe"
 
 
-def verify(dest, temp):
-    for name, digest in [("asr.gguf", ASR_SHA), ("diar.gguf", DIAR_SHA)]:
-        if sha256(dest / "models" / name) != digest:
-            raise RuntimeError(f"Unexpected model in package: {name}")
-    check_arch(dest / EXE)
+def sample(temp):
     fixture = temp / "sample.wav"
     with wave.open(str(fixture), "wb") as result:
         result.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -135,6 +131,15 @@ def verify(dest, temp):
                 result.writeframes(source.readframes(source.getnframes()))
             if ref == "female":
                 result.writeframes(b"\0" * 19200)
+    return fixture
+
+
+def verify(dest, temp):
+    for name, digest in [("asr.gguf", ASR_SHA), ("diar.gguf", DIAR_SHA)]:
+        if sha256(dest / "models" / name) != digest:
+            raise RuntimeError(f"Unexpected model in package: {name}")
+    check_arch(dest / EXE)
+    fixture = sample(temp)
     env = os.environ.copy()
     env.pop("SAMI_MODELS", None)
     for mode in [[], ["--live"]]:
@@ -148,14 +153,14 @@ def verify(dest, temp):
         print("Verified", "live replay" if mode else "file", len(segments), "segments", flush=True)
 
 
-def upload():
+def upload(package=PACKAGE):
     tag = os.environ["RELEASE_TAG"]
     if tag != "v" + VERSION:
         raise ValueError(f"Require draft tag v{VERSION}")
     result = subprocess.check_output(["gh", "release", "view", tag, "--json", "isDraft"], text=True)
     if not json.loads(result)["isDraft"]:
         raise ValueError("Only upload to a draft")
-    subprocess.run(["gh", "release", "upload", tag, PACKAGE], check=True)
+    subprocess.run(["gh", "release", "upload", tag, package], check=True)
 
 
 if __name__ == "__main__":
