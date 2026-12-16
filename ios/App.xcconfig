@@ -1,0 +1,33 @@
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+TARGETED_DEVICE_FAMILY = 1
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+SUPPORTS_MACCATALYST = NO
+ARCHS = arm64
+SWIFT_VERSION = 5.0
+CLANG_ENABLE_MODULES = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+CODE_SIGN_STYLE = Automatic
+PRODUCT_BUNDLE_IDENTIFIER = org.samiscribe.ios
+PRODUCT_NAME = SamiScribe
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Sámi Scribe
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Record speech to transcribe Northern Sámi on this iPhone.
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+
+// Both Debug and Release link an optimized build of the shared Rust engine.
+CARGO_TARGET_DIR = $(SRCROOT)/../target
+SAMI_MODELS = $(SRCROOT)/../models
+RUST_TARGET = aarch64-apple-ios
+LIBRARY_SEARCH_PATHS = $(inherited) "$(CARGO_TARGET_DIR)/$(RUST_TARGET)/release"
+OTHER_LDFLAGS = $(inherited) -lsami -lc++ -framework Accelerate
+SWIFT_OBJC_BRIDGING_HEADER = $(SRCROOT)/../include/sami.h
+ARCHS[sdk=iphonesimulator*] = $(NATIVE_ARCH_ACTUAL)
+SIM_RUST_TARGET_arm64 = aarch64-apple-ios-sim
+SIM_RUST_TARGET_x86_64 = x86_64-apple-ios
+RUST_TARGET[sdk=iphonesimulator*] = $(SIM_RUST_TARGET_$(NATIVE_ARCH_ACTUAL))

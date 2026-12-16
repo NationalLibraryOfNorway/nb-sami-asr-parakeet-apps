@@ -1,0 +1,85 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/cream" android:orientation="vertical" android:gravity="center_horizontal">
+
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:fillViewport="true" android:scrollbars="none">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingTop="12dp" android:paddingBottom="8dp">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/app_name" android:textColor="@color/ink" android:textSize="26sp"
+                        android:textStyle="bold" android:letterSpacing="-0.035"/>
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/language" android:textColor="@color/muted" android:textSize="15sp"/>
+                </LinearLayout>
+                <Button android:id="@+id/about" style="@style/ActionLink"
+                    android:layout_width="wrap_content" android:layout_height="48dp"
+                    android:text="@string/privacy" android:drawableEnd="@drawable/info"
+                    android:contentDescription="@string/about" android:drawablePadding="6dp"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:background="@drawable/deck" android:padding="20dp" android:layout_marginTop="22dp"
+                android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:textColor="#FFFFFF" android:textSize="38sp" android:text="@string/time_zero"
+                        android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:letterSpacing="-0.035"/>
+                    <no.nb.samiscribe.Waveform android:id="@+id/wave" android:layout_width="0dp"
+                        android:layout_weight="1" android:layout_marginStart="18dp" android:layout_height="56dp"/>
+                </LinearLayout>
+                <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="#C9EEE3" android:textSize="15sp" android:text="@string/ready"
+                    android:accessibilityLiveRegion="polite" android:layout_marginTop="6dp"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginVertical="12dp">
+                <Switch android:id="@+id/timestamps" style="@style/Option" android:text="@string/timestamps" />
+                <View android:layout_width="1dp" android:layout_height="24dp" android:layout_marginHorizontal="12dp"
+                    android:layout_gravity="center_vertical" android:background="@color/line"/>
+                <Switch android:id="@+id/speakers" style="@style/Option" android:text="@string/speakers"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical" android:background="@drawable/card"
+                android:minHeight="194dp" android:paddingHorizontal="16dp" android:paddingTop="6dp" android:paddingBottom="16dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:text="@string/transcript" android:layout_width="0dp"
+                        android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/ink"
+                        android:textStyle="bold" android:textSize="18sp"/>
+                    <Button android:id="@+id/copy" style="@style/ActionLink" android:text="@string/copy"
+                        android:layout_width="wrap_content" android:layout_height="48dp"/>
+                    <Button android:id="@+id/share" style="@style/ActionLink" android:text="@string/share"
+                        android:layout_width="wrap_content" android:layout_height="48dp"/>
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginBottom="14dp" android:background="@color/line"/>
+                <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:text="@string/empty" android:layout_weight="1"
+                    android:textColor="@color/muted" android:textSize="16sp" android:lineSpacingExtra="4dp"
+                    android:paddingHorizontal="12dp" android:paddingBottom="20dp"/>
+                <TextView android:id="@+id/transcript" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/ink" android:textSize="18sp" android:lineSpacingExtra="5dp"
+                    android:textIsSelectable="true" android:visibility="gone"/>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingTop="8dp" android:paddingBottom="14dp" android:orientation="horizontal">
+        <Button android:id="@+id/record" style="@style/MainButton" android:text="@string/record"
+            android:background="@drawable/primary" android:textColor="#FFFFFF"
+            android:drawableStart="@drawable/record"/>
+        <Button android:id="@+id/file" style="@style/MainButton" android:text="@string/import_file"
+            android:layout_marginStart="10dp" android:background="@drawable/secondary"
+            android:textColor="@color/teal" android:drawableStart="@drawable/folder"/>
+    </LinearLayout>
+</LinearLayout>

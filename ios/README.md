@@ -1,0 +1,49 @@
+# Sámi Scribe for iPhone
+
+The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849 MB of model data and needs no server. It targets iOS 17 or later. Performance and memory limits vary by device, especially with speaker labels enabled.
+
+## Run on an iPhone
+
+Use a Mac with full Xcode, a recent stable Rust toolchain, CMake, Git and Python 3. From the repository root, prepare the sources, model files and optimized Rust library.
+
+```sh
+python3 scripts/setup.py
+rustup target add aarch64-apple-ios
+cargo build --locked --release -p sami --target aarch64-apple-ios
+```
+
+Open `ios/SamiScribe.xcodeproj` and select the **SamiScribe** target. In **Signing & Capabilities**, select your development team and use a unique bundle identifier. Choose the connected iPhone and run. The Xcode target links the Rust library built above, so repeat the Cargo command after changes to Rust or the native engine.
+
+For an unsigned build check, run `ios/build.sh device` after setup. It compiles the library and writes `dist/ios/SamiScribe.app`. A physical phone requires a signed build from Xcode.
+
+## Simulator
+
+On Apple silicon, run the following from the repository root after setup.
+
+```sh
+rustup target add aarch64-apple-ios-sim
+ios/build.sh simulator
+```
+
+Intel Macs use the `x86_64-apple-ios` Rust target. The build script chooses the simulator architecture from the Mac. Install the printed app path on a booted simulator or run the project from Xcode.
+
+The scripts honor `SAMI_MODELS` and `CARGO_TARGET_DIR` for alternative model and build directories. Xcode's defaults are `models/` and `target/` under the repository root. Set those build settings in Xcode when using other paths.
+
+## Transcribe
+
+- Choose **Speaker labels** before starting to run NVIDIA Nemotron-3-Diarization. You can hide and restore labels on an analyzed transcript. Enabling this after an unlabeled session applies to the next session.
+- Choose **Record** and grant microphone access, or **Import** and select an audio file from Files. The app uses AVFoundation for decoding and resamples to 16 kHz mono. WAV and M4A are good starting points.
+- Stay in the foreground during live transcription. **Stop** drains the audio queue and finalizes provisional text. A phone call or moving to the background ends microphone capture.
+- **Timestamps** controls the display and exported text. Use Copy or Share to keep a transcript before starting another or closing the app. The app keeps the active transcript in memory.
+
+## Reproduce the simulator checks
+
+Choose a dedicated booted iPhone simulator with `xcrun simctl list devices` and a short WAV containing two successive Northern Sámi speakers. For the replay check, use 16 kHz mono and under one minute. After building the Debug simulator target, run the following with the actual simulator identifier and file path.
+
+```sh
+ios/test-simulator.sh "$SIMULATOR_ID" \
+  target/ios-xcode/Build/Products/Debug-iphonesimulator/SamiScribe.app \
+  "$TWO_SPEAKER_WAV"
+```
+
+The script installs the Debug build, writes a fixture and test output in that app's simulator container, then exercises file mode with both options on and off and live mode with both on. Replay injects audio into the microphone queue and checks the resulting text, timestamps and speaker labels. It does not access a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.

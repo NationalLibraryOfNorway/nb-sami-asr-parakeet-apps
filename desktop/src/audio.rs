@@ -1,0 +1,290 @@
+use anyhow::{bail, ensure, Context, Result};
+use cpal::{
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+    Sample, SampleFormat,
+};
+use sami::{Session, Transcript};
+use std::{
+    fs::File,
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    time::{Duration, Instant},
+};
+use symphonia::core::{audio::SampleBuffer, errors::Error, io::MediaSourceStream, probe::Hint};
+
+pub enum Update {
+    Text(Transcript),
+    FileProgress(f64, Option<f64>),
+    Listening,
+    Meter(f32),
+}
+
+pub fn file(
+    path: &Path,
+    engine: &mut Session,
+    stop: &AtomicBool,
+    mut emit: impl FnMut(Update),
+) -> Result<()> {
+    let source = MediaSourceStream::new(
+        Box::new(File::open(path).context("Could not open this audio file")?),
+        Default::default(),
+    );
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    let mut format = symphonia::default::get_probe()
+        .format(&hint, source, &Default::default(), &Default::default())
+        .context("Unsupported audio. Try WAV, MP3, M4A or FLAC")?
+        .format;
+    let (id, frames, mut decoder) = format
+        .tracks()
+        .iter()
+        .find_map(|track| {
+            symphonia::default::get_codecs()
+                .make(&track.codec_params, &Default::default())
+                .ok()
+                .map(|decoder| (track.id, track.codec_params.n_frames, decoder))
+        })
+        .context("No supported audio track. Try a PCM WAV file")?;
+    let mut count = 0u64;
+    let mut rate = 0;
+    let mut last_time = Instant::now();
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(Error::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(e.into()),
+        };
+        if packet.track_id() != id {
+            continue;
+        }
+        let decoded = decoder
+            .decode(&packet)
+            .context("Could not decode audio data")?;
+        let spec = *decoded.spec();
+        rate = spec.rate as usize;
+        let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        buf.copy_interleaved_ref(decoded);
+        let channels = spec.channels.count();
+        ensure!(channels > 0 && rate > 0, "Invalid audio format");
+        let mono: Vec<_> = buf
+            .samples()
+            .chunks_exact(channels)
+            .map(|c| c.iter().sum::<f32>() / channels as f32)
+            .collect();
+        for block in mono.chunks(rate) {
+            count += block.len() as u64;
+            if let Some(t) = engine.feed(block, rate, false)? {
+                emit(Update::Text(t))
+            }
+            if last_time.elapsed().as_millis() > 150 || count == block.len() as u64 {
+                emit(Update::FileProgress(
+                    count as f64 / rate as f64,
+                    frames.filter(|v| *v > 0).map(|v| v as f64 / rate as f64),
+                ));
+                last_time = Instant::now();
+            }
+        }
+    }
+    ensure!(count > 0, "This file has no audio samples");
+    if let Some(t) = engine.feed(&[], rate, true)? {
+        emit(Update::Text(t))
+    }
+    emit(Update::FileProgress(
+        count as f64 / rate as f64,
+        Some(count as f64 / rate as f64),
+    ));
+    Ok(())
+}
+
+pub fn devices() -> Vec<String> {
+    cpal::default_host()
+        .input_devices()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d.name().ok())
+        .collect()
+}
+
+pub fn record(
+    device: Option<&str>,
+    engine: &mut Session,
+    stop: Arc<AtomicBool>,
+    mut emit: impl FnMut(Update),
+) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn request_microphone() -> i32;
+        }
+        ensure!(
+            unsafe { request_microphone() } == 1,
+            "Allow Sámi Scribe in System Settings → Privacy & Security → Microphone."
+        );
+    }
+    if stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let host = cpal::default_host();
+    let mic = match device.filter(|d| !d.is_empty()) {
+        Some(name) => host
+            .input_devices()?
+            .find(|d| d.name().as_deref().ok() == Some(name)),
+        None => host.default_input_device(),
+    }
+    .context("Microphone unavailable. Connect a microphone or choose another input.")?;
+    let supported = mic
+        .default_input_config()
+        .context("Cannot access the microphone. Check microphone permissions.")?;
+    let rate = supported.sample_rate().0 as usize;
+    let channels = supported.channels() as usize;
+    let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(2048);
+    let (error_tx, errors) = mpsc::channel::<String>();
+    let failed = error_tx.clone();
+    let on_error = move |e: cpal::StreamError| {
+        let _ = failed.send(e.to_string());
+    };
+    let stopped = stop.clone();
+    let send = move |mono: Vec<f32>| {
+        if stopped.load(Ordering::Acquire) {
+            return;
+        }
+        if tx.try_send(mono).is_err() {
+            let _ =
+                error_tx.send("Audio processing fell behind. Try disabling speaker labels.".into());
+            stopped.store(true, Ordering::Release);
+        }
+    };
+    macro_rules! input {
+        ($sample:ty) => {
+            mic.build_input_stream(
+                &supported.config(),
+                move |data: &[$sample], _| {
+                    send(
+                        data.chunks_exact(channels)
+                            .map(|c| {
+                                c.iter().map(|&v| v.to_sample::<f32>()).sum::<f32>()
+                                    / channels as f32
+                            })
+                            .collect(),
+                    )
+                },
+                on_error,
+                None,
+            )?
+        };
+    }
+    let stream = match supported.sample_format() {
+        SampleFormat::F32 => input!(f32),
+        SampleFormat::F64 => input!(f64),
+        SampleFormat::I8 => input!(i8),
+        SampleFormat::I16 => input!(i16),
+        SampleFormat::I32 => input!(i32),
+        SampleFormat::U8 => input!(u8),
+        SampleFormat::U16 => input!(u16),
+        SampleFormat::U32 => input!(u32),
+        other => {
+            bail!("This microphone uses the unsupported format {other}. Choose a different input.")
+        }
+    };
+    stream.play().context("Cannot start the microphone")?;
+    emit(Update::Listening);
+    let mut last = Instant::now();
+    let mut peak = 0f32;
+    while !stop.load(Ordering::Acquire) {
+        if let Ok(e) = errors.try_recv() {
+            bail!("Microphone error. {e}")
+        }
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(data) => {
+                for x in &data {
+                    peak = peak.max(x.abs())
+                }
+                if last.elapsed().as_millis() >= 50 {
+                    emit(Update::Meter(peak));
+                    peak = 0.;
+                    last = Instant::now();
+                }
+                if let Some(t) = engine.feed(&data, rate, false)? {
+                    emit(Update::Text(t))
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => bail!("Microphone disconnected"),
+            _ => (),
+        }
+    }
+    drop(stream);
+    // Stop taking new samples, then drain everything already captured.
+    if let Ok(e) = errors.try_recv() {
+        bail!("{e}")
+    }
+    for data in rx.try_iter() {
+        if let Some(t) = engine.feed(&data, rate, false)? {
+            emit(Update::Text(t))
+        }
+    }
+    if let Some(t) = engine.feed(&[], rate, true)? {
+        emit(Update::Text(t))
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    // This requires real weights and two speakers. Keep recordings out of Git.
+    #[test]
+    #[ignore = "set SAMI_TEST_AUDIO and prepare both models first"]
+    fn two_speaker_recording() -> Result<()> {
+        let path = std::env::var_os("SAMI_TEST_AUDIO").context("Set SAMI_TEST_AUDIO")?;
+        for (live, diar) in [(false, false), (false, true), (true, true)] {
+            let mut session = crate::engine(diar, live)?;
+            let mut result = None;
+            let mut provisional = false;
+            let mut duration = 0.;
+            file(
+                Path::new(&path),
+                &mut session,
+                &AtomicBool::new(false),
+                |ev| match ev {
+                    Update::Text(t) => {
+                        provisional |= t.segments.iter().any(|s| s.partial);
+                        result = Some(t);
+                    }
+                    Update::FileProgress(pos, _) => duration = pos,
+                    _ => (),
+                },
+            )?;
+            let segments = result.unwrap().segments;
+            assert!(!segments.is_empty());
+            if live {
+                assert!(provisional)
+            }
+            let mut speakers = BTreeSet::new();
+            let mut start = 0.;
+            for s in &segments {
+                assert!(s.start >= start && s.end >= s.start && s.end <= duration + 0.001);
+                assert!(!s.partial && !s.text.is_empty());
+                if s.speaker != 0 {
+                    speakers.insert(s.speaker);
+                }
+                start = s.start;
+            }
+            if diar {
+                assert!(speakers.len() >= 2)
+            } else {
+                assert!(speakers.is_empty())
+            }
+        }
+        Ok(())
+    }
+}

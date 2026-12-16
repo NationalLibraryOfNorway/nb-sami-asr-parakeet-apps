@@ -1,0 +1,77 @@
+# Sámi Scribe for Android
+
+The offline debug APK supports Android 9 and newer on 64-bit ARM and x86 devices.
+Both speech models are in the APK. The app asks for microphone access only when
+you tap **Record**. It has no network permission. Allow roughly 2 GB of free
+storage for the app and its private model copies, plus extra space for installation
+and updates. Use a recent device with at least 4 GB of RAM for testing.
+
+## Try it
+
+Install `dist/android/SamiScribe.apk` on a test phone or emulator. With one
+device connected, run this from the repository root.
+
+```sh
+adb install -r dist/android/SamiScribe.apk
+```
+
+* Turn on **Speakers** before starting to run Nemotron. Labels are anonymous
+  and reset for each recording. You can show or hide labels on an analyzed
+  transcript. Enabling this after a run without speaker analysis applies to
+  your next recording.
+* Tap **Import audio** and choose a file from the Android document picker. The
+  phone's media codecs determine format support. Try PCM WAV, MP3 or AAC in M4A.
+* Tap **Record** and wait for **Listening**. Interim text appears in italics.
+  Keep the app in the foreground. **Stop recording** or leaving the app ends
+  microphone access and processes remaining audio. On slower hardware the app
+  combines pending audio blocks and can lag. If the 30-second queue fills,
+  capture stops and reports an error instead of silently omitting samples.
+* **Timestamps** shows segment start times. **Copy** and **Share** use the
+  currently displayed text. Save it before starting a new session or leaving
+  the app. No permanent history or audio recording is stored.
+* Tap **On device** for model credits and licenses.
+
+## Build from source
+
+Use JDK 17, Android SDK Platform 36.1, Build Tools 35.0.0, NDK r28c,
+CMake, a current Rust toolchain, Git and Python 3. The included Gradle
+wrapper runs Gradle 8.13. In Android Studio's SDK Manager, select
+**Show Package Details** to install specific versions.
+
+From the repository root, adjust the SDK location for your system.
+
+```sh
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+rustup target add aarch64-linux-android x86_64-linux-android
+python3 scripts/setup.py
+cargo build --release -p sami --target aarch64-linux-android --target x86_64-linux-android
+cd android
+./gradlew :app:assembleDebug
+```
+
+Gradle links the Rust static libraries via JNI and signs the debug APK at
+`app/build/outputs/apk/debug/app-debug.apk`. Rebuild both Rust targets after
+native or Rust changes. Optional environment variables `CARGO_TARGET_DIR` and
+`SAMI_MODELS` must point to absolute directories. A debug APK signed with
+a different key cannot update the supplied test APK in place.
+
+## Device smoke test
+
+This optional instrumentation test runs a local speech file through Android
+decoding, the streaming Rust engine and Nemotron. It checks interim results,
+nonempty final text, segment times and speaker labels. Use an audible clip of
+at least 10 seconds. The fixture is included only in the test APK.
+
+From this directory with one unlocked emulator or test phone attached, run
+
+```sh
+export SAMI_TEST_AUDIO=/absolute/path/to/speech.wav
+./gradlew :app:installDebug :app:installDebugAndroidTest
+adb shell am instrument -w no.nb.samiscribe.test/no.nb.samiscribe.LiveSmoke
+```
+
+For known two-speaker audio, insert `-e twoSpeakers true` after `-w`.
+Success prints counts and instrumentation code `-1`. The timing measures
+processing of a file in streaming mode, excluding model setup. It does
+not measure microphone latency.

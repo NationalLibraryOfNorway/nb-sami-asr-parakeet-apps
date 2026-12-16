@@ -1,0 +1,125 @@
+import Foundation
+
+struct Segment: Decodable, Equatable {
+    let start: Double
+    let end: Double
+    let speaker: Int
+    let text: String
+    let partial: Bool
+}
+
+enum Source {
+    case microphone(LiveInput)
+    case file(URL)
+}
+
+enum Update {
+    case opened(duration: Double?)
+    case progress(seconds: Double, segments: [Segment]?, volume: Float)
+    case ended(error: String?, cancelled: Bool)
+}
+
+/// The C handle and all borrowed strings stay on this worker thread.
+private final class Session {
+    private struct Result: Decodable { let segments: [Segment]? }
+    private let handle: UnsafeMutableRawPointer
+    private let decoder = JSONDecoder()
+
+    init(live: Bool, speakers: Bool) throws {
+        guard let asr = Bundle.main.path(forResource: "asr", ofType: "gguf"),
+              let diar = Bundle.main.path(forResource: "diar", ofType: "gguf") else {
+            throw RecordingError("Model files are missing. Rebuild the app with both models.")
+        }
+        guard let handle = sami_open(asr, speakers ? diar : nil, live ? 1 : 0) else {
+            throw Self.failure()
+        }
+        self.handle = handle
+    }
+
+    deinit { sami_close(handle) }
+
+    private static func failure() -> RecordingError {
+        RecordingError(sami_error().map { String(cString: $0) } ?? "The transcription engine stopped.")
+    }
+
+    func feed(_ pcm: [Float], finish: Bool) throws -> [Segment]? {
+        let response = pcm.withUnsafeBufferPointer {
+            sami_feed(handle, finish ? nil : $0.baseAddress, Int32($0.count), 16_000, finish ? 1 : 0)
+        }
+        guard let response else { throw Self.failure() }
+        let data = Data(bytes: response, count: strlen(response))
+        return try decoder.decode(Result.self, from: data).segments
+    }
+}
+
+enum Transcription {
+    static func run(
+        _ source: Source, speakers: Bool, deliver: @escaping @MainActor (Update) -> Void
+    ) -> Thread {
+        let thread = Thread {
+            func send(_ update: Update) {
+                DispatchQueue.main.async { deliver(update) }
+            }
+            do {
+                try process(source, speakers: speakers, send: send)
+                send(.ended(error: nil, cancelled: Thread.current.isCancelled))
+            } catch {
+                send(.ended(error: error.localizedDescription, cancelled: Thread.current.isCancelled))
+            }
+        }
+        thread.qualityOfService = .userInitiated
+        thread.name = "Sámi Scribe transcription"
+        thread.stackSize = 8 * 1024 * 1024
+        thread.start()
+        return thread
+    }
+
+    private static func process(_ source: Source, speakers: Bool, send: (Update) -> Void) throws {
+        var scopedURL: URL?
+        defer { scopedURL?.stopAccessingSecurityScopedResource() }
+        let live: Bool
+        let read: () throws -> [Float]?
+        let duration: Double?
+        switch source {
+        case .file(let url):
+            if url.startAccessingSecurityScopedResource() { scopedURL = url }
+            let reader = try AudioFileReader(url: url)
+            guard reader.duration > 0 else { throw RecordingError("The selected file is empty.") }
+            live = false
+            duration = reader.duration
+            read = reader.read
+        case .microphone(let input):
+            live = true
+            duration = nil
+            let resampler = try AudioResampler(input: input.format)
+            var drained = false
+            read = {
+                if drained { return nil }
+                let buffer = try input.read()
+                drained = buffer == nil
+                return try autoreleasepool { try resampler.convert(buffer) }
+            }
+        }
+
+        guard !Thread.current.isCancelled else { return }
+        let session = try Session(live: live, speakers: speakers)
+        send(.opened(duration: duration))
+        var sampleCount = 0
+        var lastSent = Date.distantPast
+        while !Thread.current.isCancelled {
+            let buffer = try read()
+            guard !Thread.current.isCancelled else { return }
+            if buffer?.isEmpty == true { continue }
+            let pcm = buffer ?? []
+            sampleCount += pcm.count
+            let segments = try autoreleasepool { try session.feed(pcm, finish: buffer == nil) }
+            if live || segments != nil || buffer == nil || Date().timeIntervalSince(lastSent) >= 0.15 {
+                lastSent = Date()
+                let energy = live ? pcm.reduce(Float.zero) { $0 + $1 * $1 } : 0
+                let volume = min(1, 7 * sqrt(energy / Float(max(1, pcm.count))))
+                send(.progress(seconds: Double(sampleCount) / 16_000, segments: segments, volume: volume))
+            }
+            if buffer == nil { break }
+        }
+    }
+}

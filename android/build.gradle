@@ -1,0 +1,9 @@
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}
+
+if (System.getenv('SAMI_ANDROID_BUILD')) {
+    allprojects {
+        layout.buildDirectory.set(new File(System.getenv('SAMI_ANDROID_BUILD'), name))
+    }
+}

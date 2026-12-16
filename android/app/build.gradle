@@ -1,0 +1,108 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repo = rootProject.file('..')
+def cargoTarget = new File(System.getenv('CARGO_TARGET_DIR') ?: new File(repo, 'target').path)
+def models = new File(System.getenv('SAMI_MODELS') ?: new File(repo, 'models').path)
+def generated = layout.buildDirectory.dir('generated/sami').get().asFile
+def nativeDir = layout.buildDirectory.dir('generated/jniLibs').get().asFile
+def resources = new File(generated, 'res')
+
+android {
+    namespace 'no.nb.samiscribe'
+    compileSdk {
+        version = release(36) {
+            minorApiLevel = 1
+        }
+    }
+
+    defaultConfig {
+        applicationId 'no.nb.samiscribe'
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        testInstrumentationRunner 'no.nb.samiscribe.LiveSmoke'
+        versionName '1.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets.main {
+        jniLibs.srcDir nativeDir
+        assets.srcDirs = [models, new File(generated, 'assets')]
+        res.srcDir resources
+    }
+    androidResources {
+        noCompress += ['gguf']
+    }
+    // The JNI link step already strips debug symbols with -s.
+    packaging {
+        jniLibs.keepDebugSymbols += ['**/libsami_jni.so']
+    }
+}
+
+def prepareResources = tasks.register('prepareSamiResources', Copy) {
+    into generated
+    from(new File(repo, 'assets/icon.png')) { into 'res/drawable-nodpi' }
+    from(new File(repo, 'assets/NOTICE.txt')) { into 'assets' }
+}
+
+def host = System.getProperty('os.name').toLowerCase()
+def platform = host.contains('mac') ? 'darwin' : host.contains('windows') ? 'windows' : 'linux'
+def ndk = System.getenv('ANDROID_NDK_HOME') ?: new File(android.sdkDirectory, 'ndk/28.2.13676358').path
+def compiler = new File(ndk, "toolchains/llvm/prebuilt/${platform}-x86_64/bin/clang++" +
+    (platform == 'windows' ? '.exe' : ''))
+
+['arm64-v8a': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android'].each { abi, triple ->
+    def archive = new File(cargoTarget, "${triple}/release/libsami.a")
+    def out = new File(nativeDir, "${abi}/libsami_jni.so")
+    def header = new File(repo, 'include/sami.h')
+    def bridge = file('src/main/cpp/bridge.cpp')
+    def link = tasks.register("linkSami${abi}", Exec) {
+        inputs.files bridge, header, archive
+        outputs.file out
+        doFirst { out.parentFile.mkdirs() }
+        executable compiler.absolutePath
+        args "--target=${triple}28", '-shared', '-fPIC', '-std=c++17', '-O3',
+            '-static-libstdc++', '-Wl,-z,defs', '-Wl,-z,max-page-size=16384',
+            '-Wl,--exclude-libs,ALL', '-Wl,--gc-sections', '-Wl,-s',
+            '-I', header.parent, bridge.path, archive.path, '-llog', '-landroid',
+            '-ldl', '-lm', '-o', out.path
+    }
+    tasks.configureEach {
+        if (name.startsWith('merge') && name.endsWith('JniLibFolders')) dependsOn(link)
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn prepareResources
+}
+tasks.configureEach {
+    if (name.startsWith('merge') && name.endsWith('Assets')) {
+        doFirst {
+            ['asr.gguf', 'diar.gguf'].each { model ->
+                if (!new File(models, model).isFile()) {
+                    throw new GradleException("Missing ${model} in ${models}. Run scripts/setup.py first.")
+                }
+            }
+        }
+    }
+}
+
+// Optional local fixture. No test audio enters the main APK.
+if (System.getenv('SAMI_TEST_AUDIO')) {
+    def fixture = layout.buildDirectory.dir('generated/live-test').get().asFile
+    def stageTestAudio = tasks.register('stageLiveTestAudio', Sync) {
+        from System.getenv('SAMI_TEST_AUDIO')
+        into fixture
+        rename { 'fixture.audio' }
+    }
+    android.sourceSets.androidTest.assets.srcDir fixture
+    tasks.configureEach {
+        if (name.endsWith('AndroidTestAssets') && name.startsWith('merge')) dependsOn(stageTestAudio)
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "sami-scribe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sami = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+symphonia = { version = "0.5.5", features = ["all"] }
+cpal = "0.16"
+tao = "0.34"
+wry = "0.53"
+rfd = "0.15"
+arboard = { version = "3.6", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[build-dependencies]
+cc = "1"

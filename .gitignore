@@ -1,0 +1,13 @@
+.DS_Store
+/target/
+/vendor/
+/models/
+/dist/
+**/__pycache__/
+.idea/
+*.xcuserstate
+xcuserdata/
+.gradle/
+local.properties
+.android/
+**/build/

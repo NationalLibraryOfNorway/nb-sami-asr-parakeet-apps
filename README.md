@@ -1,0 +1,91 @@
+# Sámi Scribe
+
+Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a system webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
+
+| Platform | How to try it | Verification during development |
+|---|---|---|
+| macOS | Open `dist/macos/Sámi Scribe.app` after packaging | Universal ARM64 and x86-64 binary. Tested on Apple Silicon with macOS 15.7.3. |
+| Windows and Linux | Build on the target OS using the steps below | Native C++ inference libraries and smoke executables cross-linked for x86-64 and ARM64. Full desktop builds and runtime tests pending. |
+| Android 9+ | [Build and install the APK](android/README.md) | ARM64 and x86-64 APK. File import, controls and live replay checked on an ARM64 emulator. |
+| iOS 17+ | [Build and sign in Xcode](ios/README.md) | Unsigned iPhone build and simulator build. File import and live replay checked in the iPhone 16 Simulator. |
+
+The repository contains source, dependency pins and build tools. Model files, recordings, transcripts, signing keys and application bundles stay outside Git.
+
+## Use the apps
+
+1. Enable **Speaker labels** before starting if you want to separate speakers. Nemotron assigns anonymous numbers within one recording. The same number in another recording can refer to a different person.
+2. Select **Live mic** and **Start recording**, or open **Audio file**, choose a file and select **Transcribe file**. On a phone, use **Record** or **Import** and keep the app in the foreground. Grant microphone permission when prompted. On desktop you can also drop a file on the window.
+3. Watch the provisional words change as the model receives more audio. Press **Stop** to finish processing the last words. A file can be cancelled during processing.
+4. Toggle **Timestamps** at any time. You can hide and restore speakers after an analyzed session. If the session ran with speaker analysis off, enable it and transcribe the audio again.
+5. Copy or save the transcript before closing the app or starting another session. Plain text follows the display switches. Desktop also exports SRT subtitles and JSON with numeric segment times. Mobile uses the system share sheet.
+
+WAV with PCM audio works across platforms. Desktop decoding also supports common MP3, FLAC, AAC/M4A and Ogg Vorbis files via Symphonia. Container contents matter. Mobile uses the codecs provided by the operating system.
+
+Audio is processed in memory. The app does not upload recordings or retain a recording history. Saving, copying and sharing text moves it to the destination you choose. Temporary files managed by file providers and clipboard synchronization are controlled by the operating system.
+
+## Build the desktop app
+
+Install Rust through rustup (tested with 1.94.0), Git, Python 3.9+, CMake and a C++17 compiler. The model setup needs network access once. Reserve several GB for dependencies, temporary files and build products. Both models together occupy about 849 MB per packaged app.
+
+- **macOS** requires the Apple command line tools. The universal build needs both Rust targets. Package the app to include its microphone usage description and local signature.
+- **Windows** uses the MSVC Rust toolchain, Visual Studio 2022 C++ tools, a Windows SDK and WebView2. For ARM64 install the ARM64 components and ClangCL. Use a short local checkout path.
+- **Linux** requires WebKitGTK 4.1, GTK 3 and ALSA. On Ubuntu 24.04 install the following packages.
+
+```sh
+sudo apt-get install build-essential cmake git python3 pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev libxdo-dev
+```
+
+On x86-64 use a recent CPU with AVX2, FMA, F16C and BMI2. On ARM64 use a native ARM64 toolchain. From the repository root, run the following commands. Windows users can substitute `py -3` for `python3`.
+
+```sh
+rustup toolchain install 1.94.0
+rustup override set 1.94.0
+python3 scripts/setup.py
+python3 scripts/package.py
+```
+
+The packaging script produces a self-contained app under `dist/macos` or an executable and adjacent model folder under `dist/<system>-<machine>`. Keep these files together. For a Mac bundle supporting both architectures, run the following after setup.
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+python3 scripts/package.py --universal
+open "dist/macos/Sámi Scribe.app"
+```
+
+The Mac package is ad hoc signed for local testing. Distribution on other Macs may require Developer ID signing and notarization. For phone setup see [Android](android/README.md) and [iPhone](ios/README.md).
+
+### Development and tests
+
+```sh
+cargo run --locked --release
+cargo test --locked --release --workspace
+cargo clippy --locked --workspace --all-targets --release -- -D warnings
+```
+
+Use a 15–30 second recording with two distinct, successive speakers to exercise the real models. The ignored test checks file transcription with and without diarization, live provisional text, final segment times and two speaker IDs. It reads a local file and never starts the microphone.
+
+```sh
+SAMI_TEST_AUDIO=/absolute/path/to/two-speakers.wav cargo test --locked --release -p sami-scribe -- --ignored
+```
+
+On macOS and Linux, the desktop executable can also emit final JSON on standard output. Add `--live` to replay the file through the microphone processing mode without pacing it in real time.
+
+```sh
+cargo run --locked --release -- --transcribe /absolute/path/to/audio.wav --speakers
+```
+
+For compile checks without downloading weights use `python3 scripts/setup.py --sources-only`. A manual GitHub Actions workflow builds and runs model-independent tests on Windows, Linux and macOS. To use external directories, set absolute paths in `PARAKEET_DIR`, `SAMI_MODELS` and `CARGO_TARGET_DIR` before setup and keep them set while building.
+
+## Models and processing
+
+- [NbAiLab Northern Sámi Parakeet TDT](https://huggingface.co/NbAiLab/nb-sami-asr-north-parakeet-e20-lr1p25e-3-g4) supplies the Q5_K weights. The setup script verifies the portable archive and extracts only `model.gguf`. It never executes that archive. The associated [Northern Sámi WebDataset](https://huggingface.co/datasets/NbAiLab/nb-asr-north-sami-webdata) is access-controlled. It is not needed to build or run the apps.
+- [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) supplies the Q8_0 weights. The [adapter](native/prepare_diar.py) maps GGUF metadata and tensor names and adds the expected Hann window. It copies the checkpoint tensor bytes unchanged. The engine can assign up to eight speaker numbers. Simultaneous speech is reduced to one label per word.
+- [parakeet.cpp](https://github.com/mudler/parakeet.cpp) and [ggml](https://github.com/ggml-org/ggml) provide CPU inference through the [native bridge](native/bridge.h). Source revisions, download URLs and SHA-256 digests are pinned in [setup.py](scripts/setup.py). See [model and runtime notices](assets/NOTICE.txt) for attribution and license information.
+
+The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when necessary and aligns the model's word times to speaker turns. It selects a quiet cut in overlapping windows and keeps one second of preceding audio for context. File recognition uses windows of up to 22 seconds. Live mode re-decodes a moving window of up to nine seconds, requesting interim results after roughly two seconds of new audio. Nemotron processes each sample once with a continuous speaker cache. The mobile apps call [the same API](include/sami.h) over JNI or Swift's C interop.
+
+## What to expect
+
+Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
+
+The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. The Android emulator took 48–64 seconds to replay this recording with both models. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.

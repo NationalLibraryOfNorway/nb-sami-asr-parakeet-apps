@@ -1,0 +1,22 @@
+name: Desktop build checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev libxdo-dev
+      - run: rustup toolchain install 1.94.0 --profile minimal
+      - run: python scripts/setup.py --sources-only
+      - run: cargo +1.94.0 test --locked --release --workspace
+      - run: cargo +1.94.0 build --locked --release
