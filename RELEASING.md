@@ -13,7 +13,7 @@ transcripts, build products or model weights.
    Keep the model notices in the packages. The two GGUF hashes are pinned in
    `scripts/setup.py`.
 3. Create a GitHub **draft** release with the matching tag, for example
-   `gh release create v0.1.0 --draft --target main --title "Sámi Scribe 0.1.0" --notes "Packaging in progress"`.
+   `gh release create v0.2.0 --draft --target main --title "Sámi Scribe 0.2.0" --notes "Packaging in progress"`.
    Record the exact commit for the release before publication.
 
 ## Windows and Ubuntu
@@ -30,6 +30,33 @@ A blank tag runs checks without attaching files. The temporary Actions artifacts
 contain just the executable for troubleshooting. End users need the full
 packages from Releases. Windows uses a statically linked C runtime and needs
 WebView2. Ubuntu packages declare their system library dependencies.
+
+## Standalone Linux
+
+Run **Standalone Linux binaries** on `main` within two days of the Windows and
+Ubuntu build. Enter its numeric run ID and the same draft tag. Alternatively,
+use the CLI from a trusted checkout, replacing `RUN_ID` with that number.
+
+```sh
+gh workflow run portable-linux.yml --ref main -f run_id=RUN_ID -f tag=v0.2.0
+```
+
+The workflow checks the upstream repository, branch, workflow and source
+revision before using the native x64 and ARM64 artifacts. It collects shared
+libraries, WebKit helper processes, GTK modules, fonts, model files and
+licenses on each architecture. The host supplies glibc and its loader. The
+Rust launcher checks the embedded ZIP digest before first use and unpacks
+to a private cache directory using an atomic rename. The cache’s `licenses/`
+directory contains the package and source versions, source links, upstream
+copyright files, shared license texts and a record of the WebKit path change.
+The unpacked libraries can be inspected or replaced in the cache.
+
+Review the offline test for each architecture before publication. It runs
+file transcription and live replay with timestamps and two speakers, then
+checks live and file controls under Xvfb with OCR. The Ubuntu test containers
+run unprivileged with only the executable and test inputs mounted. Download
+the `gui-ubuntu-*` artifacts to inspect the rendered window. Repeat packaging
+when updating the bundled GTK, WebKit or Mesa libraries.
 
 ## macOS
 

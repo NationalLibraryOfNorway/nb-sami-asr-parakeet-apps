@@ -4,24 +4,54 @@
 
 <h1 align="center">Sámi Scribe</h1>
 
-Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a system webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
+Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
 ## Download and install
 
-[**Sámi Scribe 0.1.0**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.1.0) includes both speech models in every app download (about 800 MB each). Choose one package below. Sign in to GitHub with an account that can access this repository. You can [verify the SHA-256 checksum](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SHA256SUMS.txt) before opening it.
+[**Sámi Scribe 0.2.0**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.2.0) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. You can [verify the SHA-256 checksum](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SHA256SUMS.txt) before opening it.
 
 | Platform | Download | Getting started |
 |---|---|---|
-| macOS 12+ | [Universal DMG](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-macOS-universal.dmg) | Open the disk image and drag Sámi Scribe to Applications. Supports Apple silicon and Intel. |
-| Windows | [x64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Windows-x64.zip) · [ARM64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Windows-arm64.zip) | Extract the whole ZIP and open `sami-scribe.exe`. Keep the `models` folder next to it. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
-| Ubuntu 24.04 | [x64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Linux-x64.deb) · [ARM64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Linux-arm64.deb) | Open the package with the software installer or use `sudo apt install ./SamiScribe-0.1.0-Linux-x64.deb` in the download folder, substituting the ARM64 filename if needed. |
-| Android 9+ | [Signed APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Android.apk) | Open on a 64-bit ARM or x86 device and follow the install prompts. [Android instructions](android/README.md) |
-| iPhone with iOS 17+ | [Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iPhone-Xcode.zip) | Unzip on a Mac. Open `ios/SamiScribe.xcodeproj`, [sign with your Apple Account](ios/README.md) and run on your iPhone. The Rust libraries are already built. |
-| iPhone Simulator | [Apple silicon ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iOS-Simulator-arm64.zip) | Start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it. |
+| macOS 12+ | [Universal DMG](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-macOS-universal.dmg) | Open the disk image and drag Sámi Scribe to Applications. Supports Apple silicon and Intel. |
+| Windows | [x64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Windows-x64.zip) · [ARM64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Windows-arm64.zip) | Extract the whole ZIP and open `sami-scribe.exe`. Keep the `models` folder next to it. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
+| Linux | [x64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Linux-x64.run) · [ARM64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Linux-arm64.run) | Make the file executable and run it. Both models and the desktop runtime are included. [Linux instructions](#run-on-linux) |
+| Android 9+ | [Signed APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Android.apk) | Open on a 64-bit ARM or x86 device and follow the install prompts. [Android instructions](android/README.md) |
+| iPhone with iOS 17+ | [Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iPhone-Xcode.zip) | Unzip on a Mac. Open `ios/SamiScribe.xcodeproj`, [sign with your Apple Account](ios/README.md) and run on your iPhone. The Rust libraries are already built. |
+| iPhone Simulator | [Apple silicon ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iOS-Simulator-arm64.zip) | Start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it. |
 
-If you already manage iOS signing, the [prebuilt unsigned iPhone IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iPhone-unsigned.ipa) requires your own Apple signing certificate and provisioning profile before installation. For personal use, choose the Xcode kit above.
+If you already manage iOS signing, the [prebuilt unsigned iPhone IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iPhone-unsigned.ipa) requires your own Apple signing certificate and provisioning profile before installation. For personal use, choose the Xcode kit above.
 
 For Intel or AMD PCs, choose **x64**. For Windows on Snapdragon or an ARM Linux machine, choose **ARM64**. The x64 Windows and Linux builds require AVX2, FMA, F16C and BMI2. The Mac app is ad hoc signed and has not been notarized. [Apple explains first-open security messages](https://support.apple.com/en-us/102445). The Windows binary is unsigned.
+
+## Run on Linux
+
+Download **one** `.run` file. Choose x64 for `x86_64` or ARM64 for `aarch64` in the output of `uname -m`. In your download folder, run the following commands for x64. For ARM64, change `x64` to `arm64` in both lines.
+
+```sh
+chmod +x SamiScribe-0.2.0-Linux-x64.run
+./SamiScribe-0.2.0-Linux-x64.run
+```
+
+The standalone executable includes Parakeet, Nemotron, GTK 3, WebKitGTK and a software graphics fallback. It runs offline without sudo, a package manager or FUSE. Use a 64-bit Linux desktop with glibc 2.39 or newer, such as Ubuntu 24.04. Your desktop provides the display, system file picker and access to audio devices.
+
+First launch verifies and unpacks about 1.3 GB into `${XDG_CACHE_HOME:-$HOME/.cache}/sami-scribe/`. Later launches reuse those files. If your cache is mounted `noexec`, set `XDG_CACHE_HOME` to a private, writable directory that allows execution. You can delete the app’s cache after quitting. The app rebuilds it on demand.
+
+[See the standalone app running on Linux](assets/screenshots/linux.png).
+
+Ubuntu users who prefer an entry in the applications menu can install the optional [x64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Linux-x64.deb) or [ARM64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Linux-arm64.deb) instead.
+
+## App language
+
+All three apps start in **English**, regardless of the device language. Select the **globe** at the top right to change the language. The app remembers your choice on that device.
+
+| Menu choice | Language | Speaker label | Preview |
+|---|---|---|---|
+| English | English | Speaker 1 | [Desktop](assets/screenshots/desktop.png) |
+| Davvisámegiella | Northern Sámi | Hálli 1 | [Desktop](assets/screenshots/desktop-se.png) |
+| Norsk bokmål | Norwegian Bokmål | Taler 1 | [Android](assets/screenshots/android-nb.png) |
+| Norsk nynorsk | Norwegian Nynorsk | Talar 1 | [iPhone](assets/screenshots/iphone-nn.png) |
+
+You can switch during a session. Controls and speaker labels change immediately, including the labels in text you copy or share. The app keeps transcribing Northern Sámi. The words, timestamps and speaker numbers stay the same. System dialogs may use the device language.
 
 ## Screenshots
 
@@ -35,7 +65,7 @@ All three apps transcribed the same clip made from [NbAiLab’s two public North
 
 ## Use the apps
 
-1. Enable **Speaker labels** before starting if you want to separate speakers. Nemotron assigns anonymous numbers within one recording. The same number in another recording can refer to a different person.
+1. Enable **Speaker labels** (**Speakers** on Android) before starting if you want to separate speakers. Nemotron assigns anonymous numbers within one recording. The same number in another recording can refer to a different person.
 2. Select **Live mic** and **Start recording**, or open **Audio file**, choose a file and select **Transcribe file**. On a phone, use **Record** or **Import** and keep the app in the foreground. Grant microphone permission when prompted. On desktop you can also drop a file on the window.
 3. Watch the provisional words change as the model receives more audio. Press **Stop** to finish processing the last words. A file can be cancelled during processing.
 4. Toggle **Timestamps** at any time. You can hide and restore speakers after an analyzed session. If the session ran with speaker analysis off, enable it and transcribe the audio again.
@@ -80,6 +110,8 @@ The Mac package is ad hoc signed for local testing. Distribution on other Macs m
 
 ### Development and tests
 
+Run `python3 scripts/check_locales.py` to check translations for missing keys, mismatched placeholders and inconsistent speaker labels across platforms. This check runs without the models.
+
 ```sh
 cargo run --locked --release
 cargo test --locked --release --workspace
@@ -113,7 +145,7 @@ On the full [Northern Sámi WebDataset test split](https://huggingface.co/datase
 
 Lower WER is better. Δ is Q5_K minus NeMo in percentage points, calculated before rounding.
 
-The first test shard gave a much higher Q5_K WER of 48.61%. All 56 clips in that shard came from `giellagas-culture`, the source with the highest error rate for both models.
+**Why did the first 56 clips score 48.61%?** All came from `giellagas-culture`, the source with the highest error rate for both models. On those exact recordings NeMo made 372 errors in 790 reference words (**47.09% WER**). Q5_K made 384 (**48.61% WER**). The difference on that shard was 1.52 percentage points. The larger drop to 27.33% on the full test set reflects the mix of sources.
 
 Both systems transcribed the same WAV files on an Apple Silicon Mac with speaker labels off. The comparison used the desktop app in file mode and NeMo Toolkit 2.7.3 in FP32 on CPU. After case folding and Unicode word tokenization, we summed substitutions, deletions and insertions across clips and divided by the total number of reference words.
 
@@ -137,8 +169,8 @@ The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when n
 
 ## What to expect
 
-The [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49773565940) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. The Android release APK passed import and display checks on an ARM64 emulator with 16 KB memory pages. The iPhone app launched in Simulator, where the Xcode kit also passed import and live replay tests. Desktop replay checks use a WAV through the audio engine. They do not measure microphone latency or exercise Windows and Linux window controls.
+The [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49777238069) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. The Android app passed import and display checks on an ARM64 emulator. The iPhone app launched in Simulator, where the Xcode kit also passed import and live replay tests. The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49778628654) also open the interface and switch between live and file controls in stock Ubuntu 24.04 containers with networking disabled. Replay tests use a WAV and do not measure microphone latency.
 
 Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
 
-The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. Live replay with speaker labels took 7.7 seconds on Apple Silicon, 38.8 seconds for the x86-64 build under Rosetta and 48–64 seconds on the Android emulator. These are unpaced single-recording checks. The Rosetta result does not measure native Intel hardware. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.
+The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. In the 0.1.0 benchmark, live replay with speaker labels took 7.7 seconds on Apple Silicon, 38.8 seconds for the x86-64 build under Rosetta and 48–64 seconds on the Android emulator. These are unpaced single-recording checks. The Rosetta result does not measure native Intel hardware. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.

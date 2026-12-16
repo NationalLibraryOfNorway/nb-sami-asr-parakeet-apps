@@ -14,17 +14,17 @@ The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849
 
 ## Install the release on your iPhone
 
-1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
+1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
 2. Connect your iPhone, sign in with your Apple Account in Xcode settings and select the **SamiScribe** target. In **Signing & Capabilities**, enable automatic signing, choose your team and enter a unique bundle identifier.
 3. Select your phone as the destination and press **Command-R**. Follow Xcode’s pairing and Developer Mode prompts if shown.
 
 You can use a free **Personal Team** on your own device. [Apple’s free provisioning profiles expire after seven days](https://developer.apple.com/support/compare-memberships/). Run the project from Xcode again to reinstall. Distribution to other users through TestFlight requires an Apple Developer Program team.
 
-To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
+To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
 
 ## Prebuilt device package for signing
 
-Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
+Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
 
 ## Build from source for an iPhone
 
@@ -55,6 +55,7 @@ The scripts honor `SAMI_MODELS` and `CARGO_TARGET_DIR` for alternative model and
 
 ## Transcribe
 
+- Tap the [globe at the top right](../assets/screenshots/iphone-language.png) to choose **English** (default), **Davvisámegiella** (Northern Sámi), **Norsk bokmål** or **Norsk nynorsk**. The app remembers your choice. You can switch during transcription. Controls and speaker labels change immediately while the Northern Sámi words, timestamps and speaker numbers stay the same.
 - Choose **Speaker labels** before starting to run NVIDIA Nemotron-3-Diarization. You can hide and restore labels on an analyzed transcript. Enabling this after an unlabeled session applies to the next session.
 - Choose **Record** and grant microphone access, or **Import** and select an audio file from Files. The app uses AVFoundation for decoding and resamples to 16 kHz mono. WAV and M4A are good starting points.
 - Stay in the foreground during live transcription. **Stop** drains the audio queue and finalizes provisional text. A phone call or moving to the background ends microphone capture.
@@ -70,4 +71,4 @@ ios/test-simulator.sh "$SIMULATOR_ID" \
   "$TWO_SPEAKER_WAV"
 ```
 
-The script installs the Debug build, writes a fixture and test output in that app's simulator container, then exercises file mode with both options on and off and live mode with both on. Replay injects audio into the microphone queue and checks the resulting text, timestamps and speaker labels. It does not access a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.
+The script installs the Debug build and writes the fixture and test output in the app’s simulator container. It checks that all four languages produce the same words, timestamps and speaker numbers with localized speaker labels. It also checks plain text with both switches off and live replay with both switches on. Replay feeds the microphone queue without accessing a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.

@@ -4,7 +4,7 @@
 
 <h1 align="center">Sámi Scribe for Android</h1>
 
-The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
+The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
@@ -26,9 +26,14 @@ this release. Future updates signed with the same release key can install in pla
 With one test device connected by USB, you can also run this from the download folder.
 
 ```sh
-adb install -r SamiScribe-0.1.0-Android.apk
+adb install -r SamiScribe-0.2.0-Android.apk
 ```
 
+* Tap the [globe at the top right](../assets/screenshots/android-language.png)
+  to choose **English** (default), **Davvisámegiella** (Northern Sámi),
+  **Norsk bokmål** or **Norsk nynorsk**. The app remembers your choice. You
+  can switch during transcription. Controls and speaker labels change, while
+  the Northern Sámi words, timestamps and speaker numbers stay the same.
 * Turn on **Speakers** before starting to run Nemotron. Labels are anonymous
   and reset for each recording. You can show or hide labels on an analyzed
   transcript. Enabling this after a run without speaker analysis applies to
@@ -43,7 +48,7 @@ adb install -r SamiScribe-0.1.0-Android.apk
 * **Timestamps** shows segment start times. **Copy** and **Share** use the
   currently displayed text. Save it before starting a new session or leaving
   the app. No permanent history or audio recording is stored.
-* Tap **On device** for model credits and licenses.
+* Tap the **info** button beside the globe for model credits and licenses.
 
 ## Build from source
 
