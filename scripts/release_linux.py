@@ -8,11 +8,11 @@ import subprocess
 import tempfile
 import zipfile
 
-from linux_runtime import collect, LIBDIR, WEBKIT_PATH
+from linux_runtime import check_glibc, collect, LIBDIR, WEBKIT_PATH
 from release_desktop import EXE, NAME, OUT, ROOT, check_arch, sample, stage, upload
 from setup import ASR_SHA, DIAR_SHA, sha256
 
-PACKAGE = OUT / (NAME + ".run")
+PACKAGE = OUT / (NAME + "-glibc2.35.run")
 
 
 def relocate(root):
@@ -44,6 +44,7 @@ def build(temp):
     stage(root)
     collect(root, root / EXE)
     relocate(root)
+    check_glibc(root)
     for name, digest in [("asr.gguf", ASR_SHA), ("diar.gguf", DIAR_SHA)]:
         if sha256(root / "models" / name) != digest:
             raise RuntimeError(f"Unexpected model: {name}")
@@ -57,6 +58,7 @@ def build(temp):
     subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path",
                     ROOT / "scripts/portable/Cargo.toml", "--target-dir", temp / "launcher"], check=True, env=env)
     shutil.copy(temp / "launcher/release/scribe-launcher", PACKAGE)
+    check_glibc(PACKAGE)
     with PACKAGE.open("ab") as dest, payload.open("rb") as src:
         shutil.copyfileobj(src, dest, length=1024 * 1024)
     check_arch(PACKAGE)
@@ -64,13 +66,19 @@ def build(temp):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--upload", action="store_true")
-    if parser.parse_args().upload:
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--build", action="store_true", help="Package inside the Ubuntu 22.04 builder")
+    mode.add_argument("--test", action="store_true", help="Test the packaged binary on the Docker host")
+    mode.add_argument("--upload", action="store_true", help="Attach to the matching draft release")
+    args = parser.parse_args()
+    if args.upload:
         upload(PACKAGE)
-    else:
+    elif args.build:
         OUT.mkdir(exist_ok=True, parents=True)
         with tempfile.TemporaryDirectory() as work:
-            scratch = Path(work)
-            build(scratch)
-            subprocess.run([ROOT / "scripts/test_portable_linux.sh", PACKAGE, sample(scratch)], check=True)
+            build(Path(work))
+    else:
+        check_arch(PACKAGE)
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run([ROOT / "scripts/test_portable_linux.sh", PACKAGE, sample(Path(work))], check=True)
         print(sha256(PACKAGE), PACKAGE.name)

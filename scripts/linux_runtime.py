@@ -1,7 +1,8 @@
-"""Collect Ubuntu 24.04's native GTK3/WebKitGTK runtime on the target architecture."""
+"""Collect Ubuntu 22.04's GTK3/WebKitGTK runtime and check its host glibc requirements."""
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 
@@ -12,6 +13,32 @@ WEBKIT_PATH = LIBDIR / "webkit2gtk-4.1"
 PIXBUF = LIBDIR / "gdk-pixbuf-2.0/2.10.0"
 GTK = LIBDIR / "gtk-3.0/3.0.0"
 SCHEMAS = Path("/usr/share/glib-2.0/schemas")
+
+
+def check_glibc(path: Path):
+    """Audit the launcher or every ELF in a staged package, including dlopen modules."""
+    count = 0
+    highest = ()
+    for binary in path.rglob("*") if path.is_dir() else [path]:
+        if not binary.is_file():
+            continue
+        with binary.open("rb") as stream:
+            if stream.read(4) != b"\x7fELF":
+                continue
+        count += 1
+        versions = subprocess.check_output(
+            ["readelf", "--wide", "--version-info", binary], env=dict(os.environ, LC_ALL="C"), text=True,
+        )
+        # Inspect imported versions only. Also reject newer nonnumeric ABI tags
+        # such as GLIBC_ABI_DT_RELR and dependencies on glibc's private ABI.
+        needs = versions.partition("Version needs section")[2]
+        for tag in re.findall(r"Name:\s+GLIBC_(\S+)", needs):
+            if not re.fullmatch(r"\d+(?:\.\d+)+", tag) or tuple(map(int, tag.split("."))) > (2, 35):
+                raise RuntimeError(f"{binary} requires GLIBC_{tag}, incompatible with glibc 2.35")
+            highest = max(highest, tuple(map(int, tag.split("."))))
+    if not highest:
+        raise RuntimeError(f"Found no glibc version requirements in {path}")
+    print(f"Checked {count} ELF files, highest required GLIBC_{'.'.join(map(str, highest))}", flush=True)
 
 
 def dependencies(binaries):
