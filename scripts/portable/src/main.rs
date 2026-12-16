@@ -75,6 +75,22 @@ fn unpack(mut exe: fs::File, dest: &Path, digest: &str, size: i64) -> Result<()>
     Ok(())
 }
 
+// A minimal Linux desktop may have no EGL implementation. Use the private
+// software renderer only there, leaving the user's GPU driver in control elsewhere.
+fn has_egl_vendor() -> bool {
+    env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
+        || env::var_os("__EGL_VENDOR_LIBRARY_DIRS").is_some()
+        || ["/etc/glvnd/egl_vendor.d", "/usr/share/glvnd/egl_vendor.d"]
+            .iter()
+            .any(|dir| {
+                fs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+            })
+}
+
 fn main() -> Result<()> {
     let digest = option_env!("SAMI_PAYLOAD_SHA256").context("Launcher built without a payload")?;
     let size = option_env!("SAMI_PAYLOAD_BYTES")
@@ -119,6 +135,13 @@ fn main() -> Result<()> {
             "WEBKIT_INJECTED_BUNDLE_PATH",
             lib.join("webkit2gtk-4.1/injected-bundle"),
         );
+    if !has_egl_vendor() {
+        let mesa = root.join("mesa");
+        cmd.env("LD_LIBRARY_PATH", env::join_paths([&lib, &mesa])?)
+            .env("LIBGL_DRIVERS_PATH", mesa.join("dri"))
+            .env("__EGL_VENDOR_LIBRARY_FILENAMES", mesa.join("50_mesa.json"))
+            .env("LIBGL_ALWAYS_SOFTWARE", "1");
+    }
     if !Path::new("/etc/fonts/fonts.conf").exists() {
         cmd.env("FONTCONFIG_FILE", root.join("fonts.conf"));
     }

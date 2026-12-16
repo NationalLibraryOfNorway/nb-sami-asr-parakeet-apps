@@ -62,6 +62,12 @@ def write_licenses(directory, packages):
     (directory / "packages.tsv").write_text(
         "package\tversion\tsource\tsource_version\n" + records, encoding="utf-8"
     )
+    sources = {tuple(row.split("\t")[2:]) for row in records.splitlines()}
+    (directory / "sources.txt").write_text(
+        "Ubuntu source packages for the bundled libraries, including upstream sources and distribution patches.\n"
+        + "".join(f"https://launchpad.net/ubuntu/+source/{name}/{version}\n"
+                  for name, version in sorted(sources)), encoding="utf-8"
+    )
     for package in packages:
         name = package.split(":")[0]
         shutil.copyfile(Path("/usr/share/doc") / name / "copyright", directory / f"{name}.copyright")
@@ -84,6 +90,17 @@ def collect(root: Path, executable: Path):
     sources = {root / "lib" / path.relative_to(LIBDIR): path.resolve(strict=True) for path in modules}
     for name, path in dependencies([executable, *modules]).items():
         sources[root / "lib" / name] = path
+
+    # Even software-rendered WebKit can require a working EGL vendor. Keep all
+    # Mesa-only dependencies off LD_LIBRARY_PATH when the host has its own driver.
+    mesa = root / "mesa"
+    drivers = [LIBDIR / name for name in ("libEGL_mesa.so.0", "libGLESv2.so.2", "dri/swrast_dri.so")]
+    for path in drivers:
+        sources[mesa / path.relative_to(LIBDIR)] = path.resolve(strict=True)
+    for name, path in dependencies(drivers).items():
+        if root / "lib" / name not in sources:
+            sources[mesa / name] = path
+    sources[mesa / "50_mesa.json"] = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 
     # Compile only the relevant schemas rather than inheriting the build host's desktop settings.
     data = subprocess.check_output(
