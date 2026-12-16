@@ -1,12 +1,16 @@
 <resources>
-    <string name="app_name">Sámi Scribe</string>
+    <string name="app_name" translatable="false">Sámi Scribe</string>
+    <string name="time_zero" translatable="false">00:00</string>
+    <string name="subtitle" translatable="false">%1$s · %2$s</string>
     <string name="language">Northern Sámi</string>
     <string name="privacy">On device</string>
+    <string name="interface_language">App language</string>
+    <string name="language_action">App language, %1$s</string>
     <string name="about">About the models and licenses</string>
     <string name="ready">Ready</string>
-    <string name="time_zero">00:00</string>
     <string name="timestamps">Timestamps</string>
     <string name="speakers">Speakers</string>
+    <string name="speaker">Speaker %1$d</string>
     <string name="transcript">Transcript</string>
     <string name="empty">Record your voice or import an audio file to start transcribing.</string>
     <string name="copy">Copy</string>
@@ -15,4 +19,41 @@
     <string name="import_file">Import audio</string>
     <string name="stop">Stop recording</string>
     <string name="cancel">Cancel import</string>
+    <string name="close">Close</string>
+    <string name="dismiss">Cancel</string>
+    <string name="copied">Copied</string>
+    <string name="share_transcript">Share transcript</string>
+    <string name="speakers_next">Speaker labels will be added to the next transcription.</string>
+    <string name="too_long">Transcript too long to send at once. Select a smaller section to copy.</string>
+    <string name="enable_mic">Allow microphone access in Settings to transcribe live speech.</string>
+    <string name="replace_title">Replace this transcript?</string>
+    <string name="keep">Copy or share it first if you want to keep it.</string>
+    <string name="replace">Replace</string>
+    <string name="preparing">Preparing on-device models…</string>
+    <string name="wait">Wait for “Listening” before speaking.</string>
+    <string name="opening">Opening your audio file…</string>
+    <string name="finishing">Finishing transcript…</string>
+    <string name="cancelling">Cancelling…</string>
+    <string name="listening">Listening</string>
+    <string name="transcribing_file">Transcribing · %1$s</string>
+    <string name="audio_file">Audio file</string>
+    <string name="waiting_for_speech">Listening for speech…</string>
+    <string name="transcribing">Transcribing on this device…</string>
+    <string name="cancelled">Import cancelled</string>
+    <string name="finished">Finished</string>
+    <string name="failed">Unable to transcribe</string>
+    <string name="no_speech">No speech detected. Try a clearer recording.</string>
+    <string name="try_file">Could not read the audio. Try another file.</string>
+    <string name="models_failed">Could not load the speech models. Check available storage and restart the app.</string>
+    <string name="no_16khz">16 kHz microphone input unavailable.</string>
+    <string name="mic_unavailable">Cannot open the microphone. Check microphone access.</string>
+    <string name="mic_busy">Microphone unavailable. Close other recording apps and try again.</string>
+    <string name="mic_interrupted">Microphone interrupted.</string>
+    <string name="too_slow">Live transcription fell behind. Try disabling speaker labels.</string>
+    <string name="track_empty">Empty audio track.</string>
+    <string name="track_missing">No audio track found.</string>
+    <string name="rate_change">Audio sample rate changed.</string>
+    <string name="unsupported_audio">Unsupported audio encoding. Try 16-bit PCM WAV.</string>
+    <string name="about_text">Audio is processed on this device. Recordings and transcripts are not saved automatically. Turn on Speakers before starting to estimate who spoke when.</string>
+    <string name="no_credits">Model credits unavailable.</string>
 </resources>

@@ -1,0 +1,73 @@
+/* App and controls */
+"language" = "Appa giella";
+"about" = "Sámi Scribe birra";
+"northernSami" = "Davvisámegiella";
+"onDevice" = "Dán ovttadagas";
+"record" = "Bádde";
+"import" = "Raba fiilla";
+"stop" = "Bisset";
+"cancel" = "Šluhtte";
+"timestamps" = "Áigemearkkat";
+"speakers" = "Hállit";
+"speaker" = "Hálli";
+"microphone" = "Mikrofovdna";
+"nextSession" = "Gusto čuovvovaš háve";
+"transcript" = "Teaksta";
+"copied" = "Máŋgejuvvon";
+"copy" = "Máŋge teavstta";
+"share" = "Juoge teavstta";
+"clearTranscript" = "Sihko teavstta";
+
+/* Session state */
+"ready" = "Gárvvis";
+"requesting" = "Bivdimin lobi…";
+"loading" = "Viežžamin modeallaid…";
+"recordingLoading" = "Báddemin · Viežžamin modeallaid";
+"finishing" = "Loahpaheamen…";
+"listening" = "Guldaleamen";
+"transcribing" = "Čállimin";
+"complete" = "Gárvvis";
+"stopped" = "Bissehuvvon";
+"live" = "Njuolga";
+"waiting" = "Vuordá hállama…";
+"noSpeech" = "Ii gávdnon hupman";
+"empty" = "Bádde jiena dahje raba jietnafiilla, de oainnát teavstta dás.";
+
+/* Confirmations and permissions */
+"replaceTitle" = "Háliidatgo buhttet dálá teavstta?";
+"replace" = "Buhtte";
+"keepFirst" = "Máŋge dahje juoge teavstta vuos jos háliidat dan vurket.";
+"clearTitle" = "Háliidatgo sihkkut teavstta?";
+"clear" = "Sihko";
+"permissionTitle" = "Appas ii leat lohpi geavahit mikrofovnna";
+"settings" = "Heivehusat";
+"permissionHelp" = "Divtte appa geavahit mikrofovnna heivehusain vai sáhtát báddet jiena.";
+"interrupted" = "Transkripšuvdna gaskkalduvvui";
+"ok" = "OK";
+
+/* Error messages */
+"monoConversion" = "Dán jietnaformáhta ii sáhttán rievdadit monon.";
+"conversionFailed" = "Jiena rievdadeapmi ii lihkostuvvan.";
+"noTrack" = "Dán fiillas ii leat jietnaráidu maid sáhttá lohkat.";
+"microphoneChanged" = "Mikrofovnna formáhtta rievddai. Čana mikrofovnna fas ja geahččal ođđasit.";
+"microphoneBacklog" = "Telefovdna ii geargan gieđahallat jiena. Časkke Hállit eret ja geahččal ođđasit.";
+"microphoneMissing" = "Čana mikrofovnna ja geahččal ođđasit.";
+"microphoneStart" = "Bádden ii álggahuvvon. Dárkkis mikrofovnna ja geahččal ođđasit.";
+"fileAccess" = "Ii sáhttán lohkat jiena. Geahččal eará fiilla.";
+"fileEmpty" = "Válljejuvvon fiila lea guorus.";
+"modelsMissing" = "Modeallafiillat váilot. Sajáiduhte appa ođđasit.";
+"parakeetFailure" = "Ii sáhttán viežžat Parakeet-modealla.";
+"nemotronFailure" = "Ii sáhttán viežžat Nemotron-modealla. Časkke Hállit eret ja geahččal ođđasit.";
+"engineStopped" = "Transkripšuvdna bisánii. Geahččal ođđasit.";
+
+/* About */
+"localTitle" = "Transkripšuvdna dán ovttadagas";
+"localHelp" = "Jietna báhcá du iPhonii. Máŋge dahje juoge teavstta ovdal go heaittihat appa. Bádden bisána go appa manná duogážii.";
+"liveHelp" = "Sámi Scribe ođasmahttá teavstta oasážis oasážii. Sánit ja hállit sáhttet rievdat go hálat.";
+"models" = "Modeallat";
+"parakeet" = "NbAiLab Northern Sámi Parakeet rievdada hállama teakstan.";
+"nemotron" = "Časkke Hállit ala ovdal go álggát. NVIDIA Nemotron-3-Diarization earuha hálliid ja addá juohke hállái nummira. Dát gáibida eanet muittu ja áiggi.";
+"credits" = "Oassálastit";
+"noticesLink" = "Modeallaid ja prográmmaid birra";
+"notices" = "Dieđut";
+"done" = "Gárvvis";

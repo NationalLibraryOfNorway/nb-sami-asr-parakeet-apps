@@ -13,11 +13,28 @@ final class Recorder {
     enum Phase { case ready, requesting, opening, live, file, stopping, done, cancelled }
     var timestamps = true
     var speakers = false
-    var errorMessage: String?
+    var failure: RecordingError?
     var permissionDenied = false
 
     private(set) var phase: Phase = .ready
-    private(set) var sourceName = ""
+    private enum InputName {
+        case microphone, file(String)
+        #if DEBUG && targetEnvironment(simulator)
+        case replay
+        #endif
+    }
+    private var inputName: InputName?
+    func sourceName(in language: AppLanguage) -> String {
+        switch inputName {
+        case .file(let name): return name
+        case .microphone: return language["microphone"]
+        #if DEBUG && targetEnvironment(simulator)
+        case .replay: return "Live replay"
+        #endif
+        case nil: return ""
+        }
+    }
+
     private(set) var segments = [Segment]()
     private(set) var elapsed: Double = 0
     private(set) var duration: Double?
@@ -35,11 +52,11 @@ final class Recorder {
         }
     }
 
-    var transcript: String {
+    func transcript(in language: AppLanguage) -> String {
         segments.map { segment in
             var parts = [String]()
             if timestamps { parts.append("[\(clockText(segment.start)) – \(clockText(segment.end))]") }
-            if speakers && segment.speaker > 0 { parts.append("Speaker \(segment.speaker)") }
+            if speakers && segment.speaker > 0 { parts.append(language.speaker(segment.speaker)) }
             parts.append(segment.text)
             return parts.joined(separator: "  ")
         }.joined(separator: "\n")
@@ -48,7 +65,7 @@ final class Recorder {
     func clear() {
         guard !busy else { return }
         phase = .ready
-        sourceName = ""
+        inputName = nil
         segments.removeAll()
         elapsed = 0
         duration = nil
@@ -73,15 +90,15 @@ final class Recorder {
         do {
             let input = try microphone.start()
             recordingSince = Date()
-            start(.microphone(input), name: "Microphone")
+            start(.microphone(input), name: .microphone)
         } catch {
-            errorMessage = error.localizedDescription
+            failure = error as? RecordingError ?? .microphoneStart
         }
     }
 
     func open(_ url: URL) {
         guard !busy else { return }
-        start(.file(url), name: url.lastPathComponent)
+        start(.file(url), name: .file(url.lastPathComponent))
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -92,7 +109,7 @@ final class Recorder {
         let input = LiveInput(format: file.processingFormat)
         guard file.length > 0, file.length <= 4096 * 256,
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)
-        else { throw RecordingError("Use a short test clip under 1,048,576 frames.") }
+        else { throw RecordingError.fileAccess }
         // Keep the entire fixture below the live backlog limit. This path is
         // compiled only for the Debug simulator target.
         var remaining = file.length
@@ -104,14 +121,14 @@ final class Recorder {
         }
         input.finish()
         recordingSince = Date()
-        start(.microphone(input), name: "Live replay")
+        start(.microphone(input), name: .replay)
     }
     #endif
 
-    private func start(_ source: Source, name: String) {
+    private func start(_ source: Source, name: InputName) {
         clear()
         phase = .opening
-        sourceName = name
+        inputName = name
         detectedSpeakers = speakers
         savedIdlePreference = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
@@ -136,11 +153,14 @@ final class Recorder {
             worker = nil
             UIApplication.shared.isIdleTimerDisabled = savedIdlePreference
             phase = (cancelled || error != nil) ? .cancelled : .done
-            if !cancelled { errorMessage = error }
+            if !cancelled { failure = error }
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-testAudio") {
                 let output = URL.documentsDirectory.appending(path: "result.txt")
-                try? (error.map { "ERROR " + $0 } ?? transcript).write(to: output, atomically: true, encoding: .utf8)
+                let language = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey)
+                    .flatMap(AppLanguage.init(rawValue:)) ?? .english
+                let result = error.map { "ERROR " + language[$0.rawValue] } ?? transcript(in: language)
+                try? result.write(to: output, atomically: true, encoding: .utf8)
             }
             #endif
         }

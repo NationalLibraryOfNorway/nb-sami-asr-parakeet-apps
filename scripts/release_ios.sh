@@ -31,6 +31,10 @@ cp assets/NOTICE.txt "$src/assets/"
 cp include/sami.h "$src/include/"
 cp ios/App.xcconfig "$src/ios/"
 cp ios/SamiScribe/*.swift "$src/ios/SamiScribe/"
+for lang in en se nb nn; do
+    mkdir "$src/ios/SamiScribe/$lang.lproj"
+    cp "ios/SamiScribe/$lang.lproj/"*.strings "$src/ios/SamiScribe/$lang.lproj/"
+done
 rsync -r --exclude='.DS_Store' --exclude='._*' ios/SamiScribe/Assets.xcassets "$src/ios/SamiScribe/"
 cp ios/SamiScribe.xcodeproj/project.pbxproj "$src/ios/SamiScribe.xcodeproj/"
 cp ios/SamiScribe.xcodeproj/xcshareddata/xcschemes/SamiScribe.xcscheme \
@@ -69,6 +73,7 @@ Choose a version of Xcode that supports the iOS version on your phone.
 For a quick trial on an Apple silicon Mac, select an iPhone simulator instead.
 No signing team is needed for Simulator.
 
+Tap the globe to change the interface language. English is the default.
 Tap Import to choose an audio file or Record to use the microphone. Turn on
 speaker labels before you start. Copy or share the text before leaving the app.
 
@@ -91,6 +96,9 @@ build() {
         cmp "$src/models/$file" "$app/$file"
     done
     cmp assets/NOTICE.txt "$app/NOTICE.txt"
+    for lang in en se nb nn; do
+        plutil -lint "$app/$lang.lproj/Localizable.strings" "$app/$lang.lproj/InfoPlist.strings"
+    done
 }
 build iOS iphoneos
 
@@ -120,8 +128,9 @@ Sámi Scribe for iPhone Simulator on Apple silicon
 1. Install Xcode with an iOS 17 or later simulator runtime.
 2. Open Xcode > Open Developer Tool > Simulator and start an iPhone.
 3. Drag SamiScribe.app from Finder onto the simulated iPhone.
-4. Tap Sámi Scribe on its Home Screen. Turn on speaker labels before you
-   import or record audio. Both models run locally.
+4. Tap Sámi Scribe on its Home Screen. Tap the globe to change the interface
+   language. Turn on speaker labels before you import or record audio.
+   Both models run locally.
 
 This build runs only in Simulator. For a physical iPhone, use the separate
 iPhone Xcode kit to sign the app for your phone.

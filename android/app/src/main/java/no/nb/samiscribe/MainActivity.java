@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -38,6 +39,11 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int PICK_AUDIO = 10, MICROPHONE = 11;
+    private static final String LANGUAGE = "interfaceLanguage";
+    private AppLanguage language;
+    private Context ui;
+    private int statusId = R.string.ready, emptyId = R.string.empty;
+    private String sourceName;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Button record, file, copy, share;
     private Switch timestamps, speakers;
@@ -81,22 +87,24 @@ public final class MainActivity extends Activity {
         speakers.setOnCheckedChangeListener((button, checked) -> {
             prefs.edit().putBoolean("speakers", checked).apply();
             if (checked && !analyzedSpeakers && segments.length() > 0) {
-                toast("Speaker labels will be added to the next transcription.");
+                toast(R.string.speakers_next);
             }
             render();
         });
         findViewById(R.id.about).setOnClickListener(v -> about());
+        findViewById(R.id.interface_language).setOnClickListener(v -> chooseLanguage());
         copy.setOnClickListener(v -> {
             String text = transcript.getText().toString();
             if (tooLong(text)) return;
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Transcript", text));
-            if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied");
+            getSystemService(ClipboardManager.class).setPrimaryClip(
+                    ClipData.newPlainText(ui.getString(R.string.transcript), text));
+            if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.copied);
         });
         share.setOnClickListener(v -> {
             String text = transcript.getText().toString();
             if (tooLong(text)) return;
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
-            startActivity(Intent.createChooser(send, "Share transcript"));
+            startActivity(Intent.createChooser(send, ui.getString(R.string.share_transcript)));
         });
         file.setOnClickListener(v -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*")
@@ -112,13 +120,67 @@ public final class MainActivity extends Activity {
                 confirmStart(null);
             }
         });
+        applyLanguage(AppLanguage.fromTag(prefs.getString(LANGUAGE, "")));
+    }
+
+    private void chooseLanguage() {
+        AppLanguage[] choices = AppLanguage.values();
+        String[] names = new String[choices.length];
+        for (int i = 0; i < choices.length; i++) names[i] = choices[i].displayName;
+        new AlertDialog.Builder(this).setTitle(ui.getString(R.string.interface_language))
+                .setSingleChoiceItems(names, language.ordinal(), (dialog, index) -> {
+                    dialog.dismiss();
+                    AppLanguage selected = choices[index];
+                    if (selected == language) return;
+                    getPreferences(MODE_PRIVATE).edit().putString(LANGUAGE, selected.locale.getLanguage()).apply();
+                    applyLanguage(selected);
+                })
+                .setNegativeButton(ui.getString(R.string.dismiss), null).show();
+    }
+
+    private void applyLanguage(AppLanguage selected) {
+        // Keep this Activity, its audio worker, timers and original recognition segments alive.
+        language = selected;
+        ui = selected.localize(this);
+        findViewById(R.id.root).setLayoutDirection(ui.getResources().getConfiguration().getLayoutDirection());
+        View picker = findViewById(R.id.interface_language);
+        picker.setContentDescription(ui.getString(R.string.language_action, selected.displayName));
+        picker.setTooltipText(ui.getString(R.string.interface_language));
+        View about = findViewById(R.id.about);
+        about.setContentDescription(ui.getString(R.string.about));
+        about.setTooltipText(ui.getString(R.string.about));
+        TextView subtitle = findViewById(R.id.subtitle);
+        subtitle.setText(ui.getString(R.string.subtitle, ui.getString(R.string.language),
+                ui.getString(R.string.privacy)));
+        TextView heading = findViewById(R.id.transcript_heading);
+        heading.setText(ui.getString(R.string.transcript));
+        timestamps.setText(ui.getString(R.string.timestamps));
+        speakers.setText(ui.getString(R.string.speakers));
+        file.setText(ui.getString(R.string.import_file));
+        copy.setText(ui.getString(R.string.copy));
+        share.setText(ui.getString(R.string.share));
+        for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, file, copy,
+                share, status, empty, record}) view.setTextLocale(selected.locale);
+        messages(statusId, emptyId);
         controls();
         render();
     }
 
+    private void messages(int statusId, int emptyId) {
+        this.statusId = statusId;
+        this.emptyId = emptyId;
+        if (statusId == R.string.transcribing_file) {
+            String name = sourceName == null ? ui.getString(R.string.audio_file) : sourceName;
+            status.setText(ui.getString(statusId, name));
+        } else {
+            status.setText(ui.getString(statusId));
+        }
+        empty.setText(ui.getString(emptyId));
+    }
+
     private boolean tooLong(String text) {
         if (text.length() <= 300000) return false;
-        toast("Transcript too long to send at once. Select a smaller section to copy.");
+        toast(R.string.too_long);
         return true;
     }
 
@@ -126,7 +188,7 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != MICROPHONE) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) confirmStart(null);
-        else toast("Enable microphone access in Settings to use live transcription.");
+        else toast(R.string.enable_mic);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -138,10 +200,10 @@ public final class MainActivity extends Activity {
 
     private void confirmStart(Uri uri) {
         if (segments.length() == 0) start(uri);
-        else new AlertDialog.Builder(this).setTitle("Replace this transcript?")
-                .setMessage("Copy or share it first if you want to keep it.")
-                .setPositiveButton("Replace", (dialog, which) -> start(uri))
-                .setNegativeButton("Cancel", null).show();
+        else new AlertDialog.Builder(this).setTitle(ui.getString(R.string.replace_title))
+                .setMessage(ui.getString(R.string.keep))
+                .setPositiveButton(ui.getString(R.string.replace), (dialog, which) -> start(uri))
+                .setNegativeButton(ui.getString(R.string.dismiss), null).show();
     }
 
     private void start(Uri uri) {
@@ -152,8 +214,8 @@ public final class MainActivity extends Activity {
         scroll.scrollTo(0, 0);
         time.setText(R.string.time_zero);
         wave.reset();
-        status.setText("Preparing on-device models…");
-        empty.setText(uri == null ? "Wait for “Listening” before speaking." : "Opening your audio file…");
+        sourceName = null;
+        messages(R.string.preparing, uri == null ? R.string.wait : R.string.opening);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls();
         render();
@@ -162,7 +224,7 @@ public final class MainActivity extends Activity {
 
     private void stop() {
         job.source.stop();
-        status.setText(job.live ? "Finishing transcript…" : "Cancelling…");
+        messages(job.live ? R.string.finishing : R.string.cancelling, emptyId);
         record.setEnabled(false);
     }
 
@@ -170,8 +232,8 @@ public final class MainActivity extends Activity {
         boolean busy = job != null;
         speakers.setEnabled(!busy);
         file.setVisibility(busy ? View.GONE : View.VISIBLE);
-        record.setEnabled(true);
-        record.setText(!busy ? R.string.record : job.live ? R.string.stop : R.string.cancel);
+        record.setEnabled(!busy || !job.source.isStopped());
+        record.setText(ui.getString(!busy ? R.string.record : job.live ? R.string.stop : R.string.cancel));
         record.setCompoundDrawablesRelativeWithIntrinsicBounds(busy ? R.drawable.stop : R.drawable.record, 0, 0, 0);
         record.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 getColor(busy ? R.color.danger : R.color.teal)));
@@ -195,7 +257,7 @@ public final class MainActivity extends Activity {
             int speaker = part.optInt("speaker", 0);
             if (speakers.isChecked() && speaker > 0) {
                 if (body.length() > label) body.append("  ·  ");
-                body.append("Speaker ").append(Integer.toString(speaker));
+                body.append(ui.getString(R.string.speaker, speaker));
             }
             int flag = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
             if (body.length() > label) {
@@ -223,20 +285,19 @@ public final class MainActivity extends Activity {
     }
 
     private void about() {
-        StringBuilder text = new StringBuilder("Audio is processed on this device. Recordings and transcripts "
-                + "are not saved automatically. Turn on Speakers before starting to estimate who spoke when.\n\n");
+        StringBuilder text = new StringBuilder(ui.getString(R.string.about_text)).append("\n\n");
         try (var input = new BufferedReader(new InputStreamReader(getAssets().open("NOTICE.txt"),
                 StandardCharsets.UTF_8))) {
             for (String line; (line = input.readLine()) != null;) text.append(line).append('\n');
         } catch (IOException e) {
-            text.append("Model credits unavailable.");
+            text.append(ui.getString(R.string.no_credits));
         }
-        new AlertDialog.Builder(this).setTitle("Sámi Scribe").setMessage(text)
-                .setPositiveButton("Close", null).show();
+        new AlertDialog.Builder(this).setTitle(R.string.app_name).setMessage(text)
+                .setPositiveButton(ui.getString(R.string.close), null).show();
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+    private void toast(int message) { Toast.makeText(this, ui.getString(message), Toast.LENGTH_LONG).show(); }
 
     @Override protected void onStop() {
         if (job != null && job.live && !job.source.isStopped()) stop();
@@ -270,17 +331,22 @@ public final class MainActivity extends Activity {
         @Override public void run() {
             try (SpeechEngine session = new SpeechEngine(getApplicationContext(), diarize, live)) {
                 engine = session;
-                String name = live ? "Listening" : "Transcribing · " + filename();
+                String name = live ? null : filename();
                 ui(() -> {
-                    if (!source.isStopped()) status.setText(name);
-                    empty.setText(live ? "Listening for speech…" : "Transcribing on this device…");
+                    if (source.isStopped()) return;
+                    sourceName = name;
+                    messages(live ? R.string.listening : R.string.transcribing_file,
+                            live ? R.string.waiting_for_speech : R.string.transcribing);
                 });
                 int rate = live ? source.microphone() : source.file(getApplicationContext(), uri);
                 boolean cancel = !live && source.isStopped();
                 if (!cancel && duration > 0) samples(null, rate);
-                ui(() -> finish(cancel ? "Import cancelled" : "Finished", null));
+                ui(() -> finish(cancel ? R.string.cancelled : R.string.finished, 0));
             } catch (Exception | LinkageError e) {
-                ui(() -> finish("Unable to transcribe", e));
+                int reason = e instanceof AudioProblem problem ? problem.messageId
+                        : engine == null ? R.string.models_failed
+                        : live ? R.string.mic_unavailable : R.string.try_file;
+                ui(() -> finish(R.string.failed, reason));
             }
         }
 
@@ -291,7 +357,7 @@ public final class MainActivity extends Activity {
             } catch (RuntimeException ignored) {
                 // Some document providers omit display names.
             }
-            return "Audio file";
+            return null;
         }
 
         @Override public void samples(float[] pcm, int rate) throws Exception {
@@ -310,21 +376,16 @@ public final class MainActivity extends Activity {
             });
         }
 
-        void finish(String message, Throwable error) {
+        void finish(int message, int problem) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             job = null;
             time.setText(clock(duration));
-            status.setText(message);
+            messages(message, problem != 0 || duration == 0 ? R.string.empty : R.string.no_speech);
             controls();
-            if (error == null) {
-                if (segments.length() == 0) empty.setText(duration == 0 ? getString(R.string.empty)
-                        : "No speech detected. Try a clearer recording.");
-            } else {
-                empty.setText(R.string.empty);
-                String reason = error.getMessage();
-                if (reason == null || reason.isEmpty()) reason = "Try another audio file or input.";
-                new AlertDialog.Builder(MainActivity.this).setTitle(message).setMessage(reason)
-                        .setPositiveButton("Close", null).show();
+            if (problem != 0) {
+                new AlertDialog.Builder(MainActivity.this).setTitle(ui.getString(message))
+                        .setMessage(ui.getString(problem))
+                        .setPositiveButton(ui.getString(R.string.close), null).show();
             }
         }
     }

@@ -11,7 +11,6 @@ import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Process;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -42,12 +41,12 @@ final class AudioSource {
         final int channels = AudioFormat.CHANNEL_IN_MONO;
         final int format = AudioFormat.ENCODING_PCM_16BIT;
         int minimum = AudioRecord.getMinBufferSize(RATE, channels, format);
-        if (minimum <= 0) throw new IOException("16 kHz microphone input unavailable.");
+        if (minimum <= 0) throw new AudioProblem(R.string.no_16khz);
         AudioRecord mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 RATE, channels, format, Math.max(minimum * 2, RATE));
         if (mic.getState() != AudioRecord.STATE_INITIALIZED) {
             mic.release();
-            throw new IOException("Cannot open the microphone.");
+            throw new AudioProblem(R.string.mic_unavailable);
         }
 
         // Reading must not pause while a model is running. Bound the backlog to 30 s.
@@ -60,11 +59,11 @@ final class AudioSource {
                 long total = 0;
                 mic.startRecording();
                 if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                    throw new IOException("Microphone unavailable. Close other recording apps and try again.");
+                    throw new AudioProblem(R.string.mic_busy);
                 }
                 while (!stopped.get()) {
                     int n = mic.read(buffer, 0, BLOCK, AudioRecord.READ_BLOCKING);
-                    if (n <= 0) throw new IOException("Microphone interrupted.");
+                    if (n <= 0) throw new AudioProblem(R.string.mic_interrupted);
                     float[] block = new float[n];
                     float peak = 0;
                     for (int i = 0; i < n; ++i) {
@@ -72,7 +71,7 @@ final class AudioSource {
                         peak = Math.max(peak, Math.abs(block[i]));
                     }
                     if (!queue.offer(block)) {
-                        throw new IOException("Live transcription fell behind. Try disabling speakers.");
+                        throw new AudioProblem(R.string.too_slow);
                     }
                     total += n;
                     sink.level(peak, total / (double) RATE);
@@ -135,10 +134,10 @@ final class AudioSource {
                 } else {
                     decode(input, track, mime, stream);
                 }
-                if (stream.rate == 0 && !stopped.get()) throw new IOException("Empty audio track.");
+                if (stream.rate == 0 && !stopped.get()) throw new AudioProblem(R.string.track_empty);
                 return stream.rate;
             }
-            throw new IOException("No audio track found.");
+            throw new AudioProblem(R.string.track_missing);
         } finally {
             input.release();
         }
@@ -191,7 +190,7 @@ final class AudioSource {
 
         void accept(ByteBuffer pcm, MediaFormat format) throws Exception {
             int hz = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-            if (rate != 0 && hz != rate) throw new IOException("Audio sample rate changed.");
+            if (rate != 0 && hz != rate) throw new AudioProblem(R.string.rate_change);
             rate = hz;
             int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             int encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
@@ -201,7 +200,7 @@ final class AudioSource {
                 case AudioFormat.ENCODING_PCM_16BIT -> 2;
                 case AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3;
                 case AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4;
-                default -> throw new IOException("Unsupported audio encoding. Try 16-bit PCM WAV.");
+                default -> throw new AudioProblem(R.string.unsupported_audio);
             };
             pcm.order(ByteOrder.nativeOrder());
             float[] mono = new float[pcm.remaining() / (bytes * channels)];

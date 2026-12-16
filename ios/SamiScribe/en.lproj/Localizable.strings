@@ -1,0 +1,73 @@
+/* App and controls */
+"language" = "App language";
+"about" = "About Sámi Scribe";
+"northernSami" = "Northern Sámi";
+"onDevice" = "On device";
+"record" = "Record";
+"import" = "Import";
+"stop" = "Stop";
+"cancel" = "Cancel";
+"timestamps" = "Timestamps";
+"speakers" = "Speaker labels";
+"speaker" = "Speaker";
+"microphone" = "Microphone";
+"nextSession" = "Applies to the next session";
+"transcript" = "Transcript";
+"copied" = "Copied";
+"copy" = "Copy transcript";
+"share" = "Share transcript";
+"clearTranscript" = "Clear transcript";
+
+/* Session state */
+"ready" = "Ready";
+"requesting" = "Requesting access…";
+"loading" = "Loading models…";
+"recordingLoading" = "Recording · Loading models";
+"finishing" = "Finishing…";
+"listening" = "Listening";
+"transcribing" = "Transcribing";
+"complete" = "Complete";
+"stopped" = "Stopped";
+"live" = "Live";
+"waiting" = "Waiting for speech…";
+"noSpeech" = "No speech detected";
+"empty" = "Record live speech or import an audio file to see your transcript here.";
+
+/* Confirmations and permissions */
+"replaceTitle" = "Replace this transcript?";
+"replace" = "Replace";
+"keepFirst" = "Copy or share it first if you want to keep it.";
+"clearTitle" = "Clear transcript?";
+"clear" = "Clear";
+"permissionTitle" = "Microphone access is off";
+"settings" = "Settings";
+"permissionHelp" = "Allow microphone access in Settings to use live transcription.";
+"interrupted" = "Transcription interrupted";
+"ok" = "OK";
+
+/* Error messages */
+"monoConversion" = "This audio format couldn’t be converted to mono.";
+"conversionFailed" = "Audio conversion failed.";
+"noTrack" = "This file has no readable audio track.";
+"microphoneChanged" = "The microphone format changed. Reconnect and try again.";
+"microphoneBacklog" = "The phone couldn’t keep up with the microphone. Try again with speaker labels off.";
+"microphoneMissing" = "Connect a microphone and try again.";
+"microphoneStart" = "Couldn’t start recording. Check the microphone and try again.";
+"fileAccess" = "Couldn’t read this audio file. Try another file.";
+"fileEmpty" = "The selected file is empty.";
+"modelsMissing" = "Model files are missing. Reinstall the app with both models.";
+"parakeetFailure" = "Couldn’t load the Parakeet speech model.";
+"nemotronFailure" = "Couldn’t load Nemotron. Turn off Speaker labels and try again.";
+"engineStopped" = "The transcription engine stopped. Try again.";
+
+/* About */
+"localTitle" = "On-device transcription";
+"localHelp" = "Audio stays on your iPhone. Copy or share the transcript before closing the app. Live recording stops when the app enters the background.";
+"liveHelp" = "Sámi Scribe updates live text in short chunks. Words and speaker labels can change while you speak.";
+"models" = "Models";
+"parakeet" = "NbAiLab Northern Sámi Parakeet converts speech into text.";
+"nemotron" = "Turn on speaker labels before you start. NVIDIA Nemotron-3-Diarization separates voices using numbered labels. This takes additional memory and processing time.";
+"credits" = "Credits";
+"noticesLink" = "Model and software notices";
+"notices" = "Notices";
+"done" = "Done";

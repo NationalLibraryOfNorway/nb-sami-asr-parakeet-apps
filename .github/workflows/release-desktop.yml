@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - run: python scripts/check_locales.py
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |

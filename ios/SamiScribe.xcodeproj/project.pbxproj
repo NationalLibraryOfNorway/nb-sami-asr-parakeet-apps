@@ -12,6 +12,9 @@
 		A20000000000000000000004 /* Audio.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004; };
 		A20000000000000000000005 /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005; };
 		A20000000000000000000006 /* NOTICE.txt */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006; };
+		A20000000000000000000007 /* AppLanguage.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009; };
+		A20000000000000000000008 /* Localizable.strings */ = {isa = PBXBuildFile; fileRef = A90000000000000000000001; };
+		A20000000000000000000009 /* InfoPlist.strings */ = {isa = PBXBuildFile; fileRef = A90000000000000000000002; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +26,15 @@
 		A10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = text; path = ../assets/NOTICE.txt; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SamiScribe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		A10000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A10000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = se; path = se.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A10000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nb; path = nb.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A10000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nn; path = nn.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A10000000000000000000021 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A10000000000000000000022 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = se; path = se.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A10000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nb; path = nb.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		A10000000000000000000024 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nn; path = nn.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -33,12 +45,27 @@
 		};
 		A30000000000000000000002 = {
 			isa = PBXGroup;
-			children = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000005);
+			children = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000004, A10000000000000000000009, A10000000000000000000005, A90000000000000000000001, A90000000000000000000002);
 			path = SamiScribe;
 			sourceTree = "<group>";
 		};
 		A30000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000008); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
+
+/* Begin PBXVariantGroup section */
+		A90000000000000000000001 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (A10000000000000000000011, A10000000000000000000012, A10000000000000000000013, A10000000000000000000014);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		A90000000000000000000002 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (A10000000000000000000021, A10000000000000000000022, A10000000000000000000023, A10000000000000000000024);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXNativeTarget section */
 		A40000000000000000000001 = {
@@ -62,7 +89,7 @@
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (en, se, nb, nn, Base);
 			mainGroup = A30000000000000000000001;
 			productRefGroup = A30000000000000000000003;
 			projectDirPath = "";
@@ -75,7 +102,7 @@
 		A60000000000000000000001 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004);
+			files = (A20000000000000000000001, A20000000000000000000002, A20000000000000000000003, A20000000000000000000004, A20000000000000000000007);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -83,7 +110,7 @@
 		A60000000000000000000002 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A20000000000000000000005, A20000000000000000000006);
+			files = (A20000000000000000000005, A20000000000000000000006, A20000000000000000000008, A20000000000000000000009);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */

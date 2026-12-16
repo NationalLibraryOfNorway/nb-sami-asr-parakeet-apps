@@ -16,7 +16,7 @@ enum Source {
 enum Update {
     case opened(duration: Double?)
     case progress(seconds: Double, segments: [Segment]?, volume: Float)
-    case ended(error: String?, cancelled: Bool)
+    case ended(error: RecordingError?, cancelled: Bool)
 }
 
 /// The C handle and all borrowed strings stay on this worker thread.
@@ -28,7 +28,7 @@ private final class Session {
     init(live: Bool, speakers: Bool) throws {
         guard let asr = Bundle.main.path(forResource: "asr", ofType: "gguf"),
               let diar = Bundle.main.path(forResource: "diar", ofType: "gguf") else {
-            throw RecordingError("Model files are missing. Rebuild the app with both models.")
+            throw RecordingError.modelsMissing
         }
         guard let handle = sami_open(asr, speakers ? diar : nil, live ? 1 : 0) else {
             throw Self.failure()
@@ -39,7 +39,10 @@ private final class Session {
     deinit { sami_close(handle) }
 
     private static func failure() -> RecordingError {
-        RecordingError(sami_error().map { String(cString: $0) } ?? "The transcription engine stopped.")
+        let detail = sami_error().map { String(cString: $0) } ?? ""
+        if detail.contains("Parakeet") { return .parakeetFailure }
+        if detail.contains("Nemotron") { return .nemotronFailure }
+        return .engineStopped
     }
 
     func feed(_ pcm: [Float], finish: Bool) throws -> [Segment]? {
@@ -64,7 +67,8 @@ enum Transcription {
                 try process(source, speakers: speakers, send: send)
                 send(.ended(error: nil, cancelled: Thread.current.isCancelled))
             } catch {
-                send(.ended(error: error.localizedDescription, cancelled: Thread.current.isCancelled))
+                let failure = error as? RecordingError ?? (error is DecodingError ? .engineStopped : .fileAccess)
+                send(.ended(error: failure, cancelled: Thread.current.isCancelled))
             }
         }
         thread.qualityOfService = .userInitiated
@@ -84,7 +88,7 @@ enum Transcription {
         case .file(let url):
             if url.startAccessingSecurityScopedResource() { scopedURL = url }
             let reader = try AudioFileReader(url: url)
-            guard reader.duration > 0 else { throw RecordingError("The selected file is empty.") }
+            guard reader.duration > 0 else { throw RecordingError.fileEmpty }
             live = false
             duration = reader.duration
             read = reader.read

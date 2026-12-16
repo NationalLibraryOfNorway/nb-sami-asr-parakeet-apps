@@ -1,0 +1,73 @@
+/* App and controls */
+"language" = "Appspråk";
+"about" = "Om Sámi Scribe";
+"northernSami" = "Nordsamisk";
+"onDevice" = "På eininga";
+"record" = "Ta opp";
+"import" = "Importer";
+"stop" = "Stopp";
+"cancel" = "Avbryt";
+"timestamps" = "Tidsstempel";
+"speakers" = "Talarar";
+"speaker" = "Talar";
+"microphone" = "Mikrofon";
+"nextSession" = "Gjeld neste økt";
+"transcript" = "Transkripsjon";
+"copied" = "Kopiert";
+"copy" = "Kopier transkripsjonen";
+"share" = "Del transkripsjonen";
+"clearTranscript" = "Slett transkripsjonen";
+
+/* Session state */
+"ready" = "Klar";
+"requesting" = "Ber om tilgang…";
+"loading" = "Lastar inn modellar…";
+"recordingLoading" = "Tek opp · Lastar inn modellar";
+"finishing" = "Fullfører…";
+"listening" = "Lyttar";
+"transcribing" = "Transkriberer";
+"complete" = "Fullført";
+"stopped" = "Stoppa";
+"live" = "Direkte";
+"waiting" = "Ventar på tale…";
+"noSpeech" = "Fann inga tale";
+"empty" = "Ta opp tale eller importer ei lydfil for å sjå transkripsjonen her.";
+
+/* Confirmations and permissions */
+"replaceTitle" = "Byte ut denne transkripsjonen?";
+"replace" = "Byt ut";
+"keepFirst" = "Kopier eller del han først om du vil ta vare på han.";
+"clearTitle" = "Slette transkripsjonen?";
+"clear" = "Slett";
+"permissionTitle" = "Appen har ikkje tilgang til mikrofonen";
+"settings" = "Innstillingar";
+"permissionHelp" = "Gje appen tilgang til mikrofonen i Innstillingar for å transkribere direkte.";
+"interrupted" = "Transkripsjonen blei avbroten";
+"ok" = "OK";
+
+/* Error messages */
+"monoConversion" = "Klarte ikkje å gjere dette lydformatet om til mono.";
+"conversionFailed" = "Klarte ikkje å konvertere lyden.";
+"noTrack" = "Fila har ikkje noko leseleg lydspor.";
+"microphoneChanged" = "Mikrofonformatet blei endra. Kople til mikrofonen på nytt og prøv igjen.";
+"microphoneBacklog" = "Telefonen klarte ikkje å handsame lyden raskt nok. Slå av Talarar og prøv igjen.";
+"microphoneMissing" = "Kople til ein mikrofon og prøv igjen.";
+"microphoneStart" = "Klarte ikkje å starte opptaket. Kontroller mikrofonen og prøv igjen.";
+"fileAccess" = "Klarte ikkje å lese lydfila. Prøv ei anna fil.";
+"fileEmpty" = "Fila du valde, er tom.";
+"modelsMissing" = "Modellfilene manglar. Installer appen på nytt med begge modellane.";
+"parakeetFailure" = "Klarte ikkje å laste inn talemodellen Parakeet.";
+"nemotronFailure" = "Klarte ikkje å laste inn Nemotron. Slå av Talarar og prøv igjen.";
+"engineStopped" = "Transkripsjonen stoppa. Prøv igjen.";
+
+/* About */
+"localTitle" = "Transkripsjon på eininga";
+"localHelp" = "Lyden blir verande på iPhonen din. Kopier eller del transkripsjonen før du lukkar appen. Opptaket stoppar når appen går i bakgrunnen.";
+"liveHelp" = "Sámi Scribe oppdaterer teksten litt etter litt. Ord og talarnummer kan endre seg medan du snakkar.";
+"models" = "Modellar";
+"parakeet" = "NbAiLab Northern Sámi Parakeet gjer tale om til tekst.";
+"nemotron" = "Slå på Talarar før du byrjar. NVIDIA Nemotron-3-Diarization skil røystene frå kvarandre og gjev kvar talar eit nummer. Det krev meir minne og tek lengre tid.";
+"credits" = "Bidragsytarar";
+"noticesLink" = "Om modellane og programvara";
+"notices" = "Rettar og lisensar";
+"done" = "Ferdig";

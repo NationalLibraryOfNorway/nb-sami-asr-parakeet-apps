@@ -23,6 +23,7 @@ private enum Palette {
 
 private struct Studio: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppLanguage.preferenceKey) private var language: AppLanguage = .english
     @State private var recorder = Recorder()
     @State private var importing = false
     @State private var showingInfo = false
@@ -30,6 +31,8 @@ private struct Studio: View {
     @State private var confirmingClear = false
     @State private var replacing = false
     @State private var pendingURL: URL?
+
+    private var sourceName: String { recorder.sourceName(in: language) }
 
     private var workspace: some View {
         ScrollViewReader { reader in
@@ -74,29 +77,29 @@ private struct Studio: View {
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             do { begin(try result.get()) }
-            catch { recorder.errorMessage = error.localizedDescription }
+            catch { recorder.failure = error as? RecordingError ?? .fileAccess }
         }
-        .sheet(isPresented: $showingInfo) { Information() }
-        .alert("Replace this transcript?", isPresented: $replacing) {
-            Button("Replace", role: .destructive) { begin(pendingURL, confirmed: true) }
-            Button("Cancel", role: .cancel) { pendingURL = nil }
-        } message: { Text("Copy or share it first if you want to keep it.") }
-        .alert("Clear transcript?", isPresented: $confirmingClear) {
-            Button("Clear", role: .destructive) { recorder.clear() }
-            Button("Cancel", role: .cancel) {}
+        .sheet(isPresented: $showingInfo) { Information(language: language) }
+        .alert(language["replaceTitle"], isPresented: $replacing) {
+            Button(language["replace"], role: .destructive) { begin(pendingURL, confirmed: true) }
+            Button(language["cancel"], role: .cancel) { pendingURL = nil }
+        } message: { Text(language["keepFirst"]) }
+        .alert(language["clearTitle"], isPresented: $confirmingClear) {
+            Button(language["clear"], role: .destructive) { recorder.clear() }
+            Button(language["cancel"], role: .cancel) {}
         }
-        .alert("Microphone access is off", isPresented: $recorder.permissionDenied) {
-            Button("Settings") {
+        .alert(language["permissionTitle"], isPresented: $recorder.permissionDenied) {
+            Button(language["settings"]) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Allow microphone access in Settings to use live transcription.") }
-        .alert("Transcription interrupted", isPresented: Binding(
-            get: { recorder.errorMessage != nil },
-            set: { if !$0 { recorder.errorMessage = nil } }
+            Button(language["cancel"], role: .cancel) {}
+        } message: { Text(language["permissionHelp"]) }
+        .alert(language["interrupted"], isPresented: Binding(
+            get: { recorder.failure != nil },
+            set: { if !$0 { recorder.failure = nil } }
         )) {
-            Button("OK") {}
-        } message: { Text(recorder.errorMessage ?? "") }
+            Button(language["ok"]) {}
+        } message: { Text(recorder.failure.map { language[$0.rawValue] } ?? "") }
         .onChange(of: scenePhase) {
             if scenePhase == .background { recorder.endRecordingIfNeeded() }
         }
@@ -120,13 +123,14 @@ private struct Studio: View {
                 let audio = URL.documentsDirectory.appending(path: "test.wav")
                 if args.contains("-testLive") {
                     do { try recorder.replay(audio) }
-                    catch { recorder.errorMessage = error.localizedDescription }
+                    catch { recorder.failure = error as? RecordingError ?? .fileAccess }
                 } else {
                     recorder.open(audio)
                 }
             }
         }
         #endif
+        .environment(\.locale, Locale(identifier: language.rawValue))
     }
 
     private func begin(_ url: URL?, confirmed: Bool = false) {
@@ -141,28 +145,45 @@ private struct Studio: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image("BrandMark")
                 .resizable()
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
-            Text("Sámi Scribe")
+            Text(verbatim: "Sámi Scribe")
                 .font(.system(.title, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            Spacer()
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            Spacer(minLength: 0)
+            Menu {
+                Section(language["language"]) {
+                    Picker(language["language"], selection: $language) {
+                        ForEach(AppLanguage.allCases, id: \.self) { option in
+                            Text(verbatim: option.name).tag(option)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+            } label: {
+                Image(systemName: "globe").font(.title3).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(language["language"])
+            .accessibilityValue(language.name)
+            .accessibilityIdentifier("languageMenu")
             Button { showingInfo = true } label: {
-                Image(systemName: "info.circle").font(.title3).frame(width: 40, height: 44)
-            }.accessibilityLabel("About Sámi Scribe")
+                Image(systemName: "info.circle").font(.title3).frame(width: 44, height: 44)
+            }.accessibilityLabel(language["about"])
         }
     }
 
     private var sourceCard: some View {
         VStack(spacing: 16) {
             HStack {
-                Text("Northern Sámi").font(.headline)
+                Text(language["northernSami"]).font(.headline)
                 Spacer()
-                Label("On device", systemImage: "lock.fill")
+                Label(language["onDevice"], systemImage: "lock.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.mint)
             }
@@ -183,7 +204,7 @@ private struct Studio: View {
 
     @ViewBuilder private var actions: some View {
         Button { begin(nil) } label: {
-            Label("Record", systemImage: "mic.fill")
+            Label(language["record"], systemImage: "mic.fill")
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(Palette.coral, in: RoundedRectangle(cornerRadius: 14))
@@ -192,7 +213,7 @@ private struct Studio: View {
         .font(.headline)
 
         Button { importing = true } label: {
-            Label("Import", systemImage: "folder")
+            Label(language["import"], systemImage: "folder")
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
@@ -203,10 +224,10 @@ private struct Studio: View {
     @ViewBuilder private var activeSource: some View {
         if recorder.recordingSince != nil {
             Waveform(samples: recorder.history, listening: true)
-            Text(recorder.phase == .opening ? "Recording · Loading models" : "Listening")
+            Text(recorder.phase == .opening ? language["recordingLoading"] : language["listening"])
                 .font(.subheadline)
         } else {
-            if !recorder.sourceName.isEmpty { Text(recorder.sourceName).lineLimit(1).truncationMode(.middle) }
+            if !sourceName.isEmpty { Text(verbatim: sourceName).lineLimit(1).truncationMode(.middle) }
             if let duration = recorder.duration {
                 ProgressView(value: min(recorder.elapsed, duration), total: duration)
                     .tint(Palette.mint)
@@ -229,7 +250,7 @@ private struct Studio: View {
                 ProgressView()
             } else {
                 Button(action: recorder.stop) {
-                    Label(recorder.recordingSince == nil ? "Cancel" : "Stop", systemImage: "stop.fill")
+                    Label(recorder.recordingSince == nil ? language["cancel"] : language["stop"], systemImage: "stop.fill")
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
                         .background(Palette.coral, in: Capsule())
@@ -246,28 +267,28 @@ private struct Studio: View {
 
     private var status: String {
         switch recorder.phase {
-        case .ready: return "Ready"
-        case .requesting: return "Requesting access…"
-        case .opening: return "Loading models…"
-        case .stopping: return "Finishing…"
-        case .live: return "Listening"
-        case .file: return "Transcribing · \(clockText(recorder.elapsed))"
-        case .done: return "Complete"
-        case .cancelled: return "Stopped"
+        case .ready: return language["ready"]
+        case .requesting: return language["requesting"]
+        case .opening: return language["loading"]
+        case .stopping: return language["finishing"]
+        case .live: return language["listening"]
+        case .file: return "\(language["transcribing"]) · \(clockText(recorder.elapsed))"
+        case .done: return language["complete"]
+        case .cancelled: return language["stopped"]
         }
     }
 
     private var controls: some View {
         VStack(spacing: 13) {
             Toggle(isOn: $recorder.timestamps) {
-                Label("Timestamps", systemImage: "clock")
+                Label(language["timestamps"], systemImage: "clock")
             }
             Divider()
             Toggle(isOn: $recorder.speakers) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("Speaker labels", systemImage: "person.2")
+                    Label(language["speakers"], systemImage: "person.2")
                     if !recorder.segments.isEmpty && !recorder.detectedSpeakers && !recorder.busy {
-                        Text("Applies to the next session").font(.caption).foregroundStyle(Palette.ink.opacity(0.72))
+                        Text(language["nextSession"]).font(.caption).foregroundStyle(Palette.ink.opacity(0.72))
                     }
                 }
             }
@@ -280,12 +301,13 @@ private struct Studio: View {
     private var transcriptHeader: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                Text("Transcript")
+                Text(language["transcript"])
                     .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !recorder.segments.isEmpty {
                     Button {
-                        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: recorder.transcript]],
+                        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: recorder.transcript(in: language)]],
                                                       options: [.localOnly: true])
                         copied = true
                         Task {
@@ -295,20 +317,20 @@ private struct Studio: View {
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 40, height: 44)
                     }
-                    .accessibilityLabel(copied ? "Copied" : "Copy transcript")
-                    ShareLink(item: recorder.transcript) {
+                    .accessibilityLabel(copied ? language["copied"] : language["copy"])
+                    ShareLink(item: recorder.transcript(in: language)) {
                         Image(systemName: "square.and.arrow.up").frame(width: 40, height: 44)
                     }
-                    .accessibilityLabel("Share transcript")
+                    .accessibilityLabel(language["share"])
                     if !recorder.busy {
                         Button { confirmingClear = true } label: {
                             Image(systemName: "trash").frame(width: 40, height: 44)
-                        }.accessibilityLabel("Clear transcript")
+                        }.accessibilityLabel(language["clearTranscript"])
                     }
                 }
             }
-            if !recorder.busy && !recorder.sourceName.isEmpty {
-                Text("\(status) · \(clockText(recorder.elapsed)) · \(recorder.sourceName)")
+            if !recorder.busy && !sourceName.isEmpty {
+                Text(verbatim: "\(status) · \(clockText(recorder.elapsed)) · \(sourceName)")
                     .lineLimit(1).truncationMode(.middle)
                     .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.72))
             }
@@ -319,11 +341,11 @@ private struct Studio: View {
         VStack(spacing: 14) {
             Image(systemName: "text.quote").font(.title).foregroundStyle(Palette.teal)
             if recorder.busy {
-                Text("Waiting for speech…")
+                Text(language["waiting"])
             } else if recorder.phase == .done {
-                Text("No speech detected")
+                Text(language["noSpeech"])
             } else {
-                Text("Record live speech or import an audio file to see your transcript here.")
+                Text(language["empty"])
             }
         }
         .multilineTextAlignment(.center)
@@ -338,15 +360,15 @@ private struct Studio: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 12) {
                         if recorder.speakers && segment.speaker > 0 {
-                            Text("Speaker \(segment.speaker)").foregroundStyle(Palette.teal)
+                            Text(language.speaker(segment.speaker)).foregroundStyle(Palette.teal)
                         }
                         if recorder.timestamps {
                             Text("\(clockText(segment.start)) – \(clockText(segment.end))")
                                 .monospacedDigit().foregroundStyle(Palette.ink.opacity(0.72))
                         }
-                        if segment.partial { Text("Live").foregroundStyle(Palette.teal) }
+                        if segment.partial { Text(language["live"]).foregroundStyle(Palette.teal) }
                     }.font(.caption.weight(.semibold))
-                    Text(segment.text)
+                    Text(verbatim: segment.text)
                         .lineSpacing(4)
                         .opacity(segment.partial ? 0.65 : 1)
                         .textSelection(.enabled)
@@ -377,30 +399,31 @@ private struct Waveform: View {
 
 private struct Information: View {
     @Environment(\.dismiss) private var dismiss
+    let language: AppLanguage
     var body: some View {
         NavigationStack {
             List {
-                Section("On-device transcription") {
-                    Text("Audio stays on your iPhone. Copy or share the transcript before closing the app. Live recording stops when the app enters the background.")
-                    Text("Sámi Scribe updates live text in short chunks. Words and speaker labels can change while you speak.")
+                Section(language["localTitle"]) {
+                    Text(language["localHelp"])
+                    Text(language["liveHelp"])
                 }
-                Section("Models") {
-                    Text("NbAiLab Northern Sámi Parakeet converts speech into text.")
-                    Text("Turn on speaker labels before you start. NVIDIA Nemotron-3-Diarization separates voices using numbered labels. This takes additional memory and processing time.")
+                Section(language["models"]) {
+                    Text(language["parakeet"])
+                    Text(language["nemotron"])
                 }
-                Section("Credits") {
-                    NavigationLink("Model and software notices") {
+                Section(language["credits"]) {
+                    NavigationLink(language["noticesLink"]) {
                         ScrollView {
                             if let path = Bundle.main.url(forResource: "NOTICE", withExtension: "txt"),
                                let text = try? String(contentsOf: path, encoding: .utf8) {
-                                Text(text).font(.footnote).textSelection(.enabled).padding()
+                                Text(verbatim: text).font(.footnote).textSelection(.enabled).padding()
                             }
-                        }.navigationTitle("Notices").navigationBarTitleDisplayMode(.inline)
+                        }.navigationTitle(language["notices"]).navigationBarTitleDisplayMode(.inline)
                     }
                 }
             }
             .navigationTitle("Sámi Scribe")
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar { Button(language["done"]) { dismiss() } }
         }
     }
 }

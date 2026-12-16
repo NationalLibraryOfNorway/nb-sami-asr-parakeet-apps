@@ -1,8 +1,11 @@
 import AVFoundation
 
-struct RecordingError: LocalizedError {
-    let errorDescription: String?
-    init(_ detail: String) { errorDescription = detail }
+// A worker can report an error after the user has switched languages.
+// Pass a stable key to the UI rather than capturing the old display language.
+enum RecordingError: String, Error {
+    case monoConversion, conversionFailed, noTrack, microphoneChanged, microphoneBacklog
+    case microphoneMissing, microphoneStart, fileAccess, fileEmpty, modelsMissing
+    case parakeetFailure, nemotronFailure, engineStopped
 }
 
 /// One converter per session preserves resampler state across input buffers.
@@ -15,7 +18,7 @@ final class AudioResampler {
         guard let target = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1),
               let converter = AVAudioConverter(from: input, to: target),
               let buffer = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: 8_000)
-        else { throw RecordingError("This audio format couldn’t be converted to mono.") }
+        else { throw RecordingError.monoConversion }
         self.converter = converter
         self.output = buffer
         converter.downmix = true
@@ -38,7 +41,7 @@ final class AudioResampler {
             }
             if let conversionError { throw conversionError }
             guard status != .error, let channel = output.floatChannelData?[0] else {
-                throw RecordingError("Audio conversion failed.")
+                throw RecordingError.conversionFailed
             }
             guard status != .endOfStream, output.frameLength > 0 else { break }
             samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
@@ -62,7 +65,7 @@ final class AudioFileReader {
         let format = file.processingFormat
         guard format.sampleRate > 0, format.channelCount > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_384)
-        else { throw RecordingError("This file has no readable audio track.") }
+        else { throw RecordingError.noTrack }
         self.buffer = buffer
         resampler = try AudioResampler(input: format)
     }
@@ -119,7 +122,7 @@ final class LiveInput {
         guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength),
               let source = buffer.floatChannelData, let destination = copy.floatChannelData,
               format == buffer.format else {
-            finish(error: RecordingError("The microphone format changed. Reconnect and try again."))
+            finish(error: RecordingError.microphoneChanged)
             return
         }
         copy.frameLength = buffer.frameLength
@@ -131,9 +134,7 @@ final class LiveInput {
         defer { gate.unlock() }
         guard !closed else { return }
         if buffers.count >= 256 {
-            failure = RecordingError(
-                "The phone couldn’t keep up with the microphone. Try again with speaker labels off."
-            )
+            failure = RecordingError.microphoneBacklog
             closed = true
         } else {
             buffers.append(copy)
@@ -156,7 +157,7 @@ final class Microphone {
             let node = engine.inputNode
             let format = node.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
-                throw RecordingError("Connect a microphone and try again.")
+                throw RecordingError.microphoneMissing
             }
             let input = LiveInput(format: format)
             node.installTap(onBus: 0, bufferSize: 4096, format: format,
