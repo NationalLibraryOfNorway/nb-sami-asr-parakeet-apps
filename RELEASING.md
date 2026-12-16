@@ -33,30 +33,52 @@ WebView2. Ubuntu packages declare their system library dependencies.
 
 ## Standalone Linux
 
-Run **Standalone Linux binaries** on `main` within two days of the Windows and
-Ubuntu build. Enter its numeric run ID and the same draft tag. Alternatively,
-use the CLI from a trusted checkout, replacing `RUN_ID` with that number.
+Run **Standalone Linux binaries** on `main` for both architectures. This
+workflow is independent of the DEB and Windows builds. Use a matching draft
+tag to attach verified downloads automatically. Leave the tag empty to get
+one-day `portable-X64` and `portable-ARM64` Actions artifacts for manual review.
 
 ```sh
-gh workflow run portable-linux.yml --ref main -f run_id=RUN_ID -f tag=v0.2.0
+gh workflow run portable-linux.yml --ref main -f tag=v0.2.0
 ```
 
-The workflow checks the upstream repository, branch, workflow and source
-revision before using the native x64 and ARM64 artifacts. It collects shared
-libraries, WebKit helper processes, GTK modules, fonts, model files and
-licenses on each architecture. The host supplies glibc and its loader. The
+For a local build, use a clean checkout on a native Linux x64 or ARM64 host
+with Docker, rustup, Python 3 and Git. Run `scripts/build_portable_linux.sh`.
+For the offline tests, install Xvfb, xauth, xdotool, ImageMagick and Tesseract
+with English recognition data on the host. Run `python3 scripts/release_linux.py --test`
+as a regular user with Docker access. The workflow lists the exact packages.
+
+The [builder](scripts/portable/Dockerfile) compiles the Rust launcher, desktop
+app and native inference engine inside Ubuntu 22.04. It collects the matching
+GTK, WebKit and Mesa libraries and checks the imported symbol versions of
+every bundled ELF file, including the launcher and helper processes. References
+to glibc newer than 2.35 or private glibc symbols fail the build. Keep the
+`-glibc2.35.run` suffix in the download links and checksum file.
+
+The host supplies glibc and its loader. The
 Rust launcher checks the embedded ZIP digest before first use and unpacks
 to a private cache directory using an atomic rename. The cache’s `licenses/`
 directory contains the package and source versions, source links, upstream
 copyright files, shared license texts and a record of the WebKit path change.
 The unpacked libraries can be inspected or replaced in the cache.
 
-Review the offline test for each architecture before publication. It runs
-file transcription and live replay with timestamps and two speakers, then
-checks live and file controls under Xvfb with OCR. The Ubuntu test containers
-run unprivileged with only the executable and test inputs mounted. Download
-the `gui-ubuntu-*` artifacts to inspect the rendered window. Repeat packaging
-when updating the bundled GTK, WebKit or Mesa libraries.
+Review the offline tests for each architecture before publication. The same
+file must launch and switch modes on Ubuntu 22.04, Debian 12 slim and Ubuntu
+24.04. The first two images also run file transcription and live replay with
+timestamps and two speakers, reusing the existing cache. The test containers
+run unprivileged with networking disabled. Inspect the screenshots in
+`gui-X64` and `gui-ARM64`. Rebuild to ship updates to bundled libraries.
+
+### Adding a compatibility build to a published release
+
+Use **Attach additional standalone Linux builds** only if the tagged app and
+models are unchanged. Supply the numeric ID of a successful run with a blank
+tag and the x64 and ARM64 SHA-256 values from its offline test logs. The
+workflow checks that the build came from this repository's main branch,
+compares application sources to the release tag, verifies both executables
+and the embedded models and notices, and appends the two packages and
+`SHA256SUMS-glibc2.35.txt`. Existing assets are preserved. Update the release
+notes and README with the new filenames, checksum link and build revision.
 
 ## macOS
 
