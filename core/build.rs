@@ -83,6 +83,13 @@ fn main() {
         }
         "windows" if env::var("CARGO_CFG_TARGET_ENV").unwrap() == "msvc" => {
             conf.arg("-A").arg(if arm { "ARM64" } else { "x64" });
+            if env::var("CARGO_CFG_TARGET_FEATURE")
+                .unwrap_or_default()
+                .split(',')
+                .any(|feature| feature == "crt-static")
+            {
+                conf.arg("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded");
+            }
             if arm {
                 conf.args(["-T", "ClangCL"]);
             }
