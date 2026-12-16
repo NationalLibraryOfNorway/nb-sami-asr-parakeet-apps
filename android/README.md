@@ -4,7 +4,7 @@
 
 <h1 align="center">Sámi Scribe for Android</h1>
 
-The offline debug APK supports Android 9 and newer on 64-bit ARM and x86 devices.
+The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.1.0/SamiScribe-0.1.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
@@ -18,11 +18,15 @@ and updates. Use a recent device with at least 4 GB of RAM for testing.
 
 ## Try it
 
-Install `dist/android/SamiScribe.apk` on a test phone or emulator. With one
-device connected, run this from the repository root.
+Download the APK on your device, open it in Files and follow Android’s install prompts.
+If you previously installed a debug APK, save any active transcript first. Android
+requires you to uninstall a build signed with a different key before installing
+this release. Future updates signed with the same release key can install in place.
+
+With one test device connected by USB, you can also run this from the download folder.
 
 ```sh
-adb install -r dist/android/SamiScribe.apk
+adb install -r SamiScribe-0.1.0-Android.apk
 ```
 
 * Turn on **Speakers** before starting to run Nemotron. Labels are anonymous
