@@ -103,6 +103,32 @@ async function check(browser,width,height){
   const vtt=await save("vtt");
   assert.match(vtt,/^WEBVTT\n\n00:00:00\.240 --> 00:00:09\.360\nSpeaker 1: /);
   if(!process.env.SAMI_TEST_JSON)assert.ok(vtt.includes("Ášši &amp; &lt;beaivi&gt;"));
+  // Use Chromium's subtitle parser to check rendered characters and cue times.
+  // The app restricts media sources. Read the downloaded file on a blank page.
+  const viewer=await browser.newPage();
+  const cues=await viewer.evaluate(text=>new Promise((resolve,reject)=>{
+    const video=document.createElement("video"), track=document.createElement("track");
+    const url=URL.createObjectURL(new Blob([text],{type:"text/vtt"}));
+    const timeout=setTimeout(()=>reject(Error("Timed out reading WebVTT")),3000);
+    track.kind="subtitles";
+    track.srclang="se";
+    track.onload=()=>{
+      clearTimeout(timeout);
+      resolve(Array.from(track.track.cues,c=>[c.startTime,c.endTime,c.getCueAsHTML().textContent]));
+      URL.revokeObjectURL(url);
+      video.remove();
+    };
+    track.onerror=()=>reject(Error("Invalid WebVTT"));
+    track.src=url;
+    video.append(track);
+    document.body.append(video);
+    track.track.mode="hidden";
+  }),vtt);
+  await viewer.close();
+  const toMillis=t=>Math.round(t*1000)/1000;
+  assert.deepEqual(cues,result.segments.map(s=>[
+    toMillis(s.start),toMillis(s.end),(s.speaker?"Speaker "+s.speaker+": ":"")+s.text
+  ]));
   await click("#speakers");
   assert.ok(!(await save("vtt")).includes("Speaker 1"));
   await event({event:"offerFile"});
@@ -133,6 +159,24 @@ async function check(browser,width,height){
   await page.locator("#seek").press("ArrowRight");
   assert.equal((await last()).cmd,"seek");
   assert.equal(await page.locator("#text>div").count(),0);
+  // Seek across several pages and the one-hour boundary in both directions.
+  await click("#start");
+  const segments=Array.from({length:2200},(_,i)=>({
+    start:i*4+.81,end:i*4+3.99,text:i+" "+result.segments[0].text
+  }));
+  await event({event:"text",segments});
+  await event({event:"done"});
+  for(const i of [0,1800,1801,2199,440,0]){
+    await event({event:"playback",playing:true,source:4,position:i*4+1,duration:8800});
+    assert.deepEqual(await active(),[segments[i].text]);
+    assert.ok(await page.locator("#text .current").evaluate(row=>{
+      const box=row.getBoundingClientRect(), view=row.parentElement.getBoundingClientRect();
+      return box.top>=view.top-1 && box.bottom<=view.bottom+1;
+    }));
+  }
+  const longSrt=await save("srt");
+  assert.equal(longSrt.split(" --> ").length,segments.length+1);
+  assert.ok(longSrt.includes("02:26:36,810 --> 02:26:39,990"));
   assert.deepEqual(errors,[]);
   await page.close();
   console.log("Passed desktop preview, continuous playback, replacement, live and file exports",width,height);
