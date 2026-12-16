@@ -88,6 +88,23 @@ cargo run --locked --release -- --transcribe /absolute/path/to/audio.wav --speak
 
 For compile checks without downloading weights use `python3 scripts/setup.py --sources-only`. A manual GitHub Actions workflow builds and runs model-independent tests on Windows, Linux and macOS. To use external directories, set absolute paths in `PARAKEET_DIR`, `SAMI_MODELS` and `CARGO_TARGET_DIR` before setup and keep them set while building.
 
+## Transcription accuracy
+
+On the full [Northern Sámi WebDataset test split](https://huggingface.co/datasets/NbAiLab/nb-asr-north-sami-webdata/tree/31b004187eecb37df636239ccde49d0497f39e6a/test), the app’s Q5_K model scored **27.33% word error rate (WER)** and the [original NeMo checkpoint](https://huggingface.co/NbAiLab/nb-sami-asr-north-parakeet-e20-lr1p25e-3-g4/tree/a0719a7512a9b85f1d6ec7e608b1d9a976d9016e) scored **27.28%**. Q5_K made three more word errors across 6,360 reference words (1,738 versus 1,735).
+
+| Test source | Clips | Reference words | NeMo FP32 WER | Q5_K WER | Δ (points) |
+|---|---:|---:|---:|---:|---:|
+| `giellagas-culture` | 134 | 2,109 | 42.29% | 42.82% | +0.52 |
+| `divvun-oahpa` | 663 | 3,451 | 18.84% | 18.57% | −0.26 |
+| `divvun-misc` | 93 | 800 | 24.12% | 24.25% | +0.12 |
+| **Full test set** | **890** | **6,360** | **27.28%** | **27.33%** | **+0.05** |
+
+Lower WER is better. Δ is Q5_K minus NeMo in percentage points, calculated before rounding.
+
+The first test shard gave a much higher Q5_K WER of 48.61%. All 56 clips in that shard came from `giellagas-culture`, the source with the highest error rate for both models.
+
+Both systems transcribed the same WAV files on an Apple Silicon Mac with speaker labels off. The comparison used the desktop app in file mode and NeMo Toolkit 2.7.3 in FP32 on CPU. After case folding and Unicode word tokenization, we summed substitutions, deletions and insertions across clips and divided by the total number of reference words.
+
 ### Local accuracy check
 
 If you already have access to a Northern Sámi WebDataset test shard, run the following command on macOS. On Linux, substitute the path to the packaged executable.
