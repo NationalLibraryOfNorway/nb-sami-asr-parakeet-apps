@@ -43,6 +43,26 @@ def check_arch(binary):
             raise RuntimeError(f"Incorrect native architecture for {ARCH}")
 
 
+def check_branding(executable):
+    """Reject stale builds or missing native icon resources before upload."""
+    assets = ROOT / "assets"
+    binary = executable.read_bytes()
+    if (assets / "icon.svg").read_bytes() not in binary:
+        raise RuntimeError("The packaged interface does not contain the current logo")
+    if WINDOWS:
+        # The resource compiler stores each ICO frame separately in the PE.
+        ico = (assets / "icon.ico").read_bytes()
+        count = struct.unpack_from("<H", ico, 4)[0]
+        for index in range(count):
+            size, offset = struct.unpack_from("<II", ico, 6 + index * 16 + 8)
+            frame = ico[offset:offset + size]
+            if not size or len(frame) != size or frame not in binary:
+                raise RuntimeError(f"Missing Windows icon frame {index}")
+    elif (assets / "icon.png").read_bytes() not in binary:
+        raise RuntimeError("Missing Linux window icon")
+    print("Verified embedded logo and native icon", flush=True)
+
+
 def stage(dest):
     models = Path(os.getenv("SAMI_MODELS", ROOT / "models"))
     (dest / "models").mkdir(parents=True)
@@ -52,6 +72,7 @@ def stage(dest):
     target = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target"))
     shutil.copy(target / "release" / EXE, dest / EXE)
     check_arch(dest / EXE)
+    check_branding(dest / EXE)
 
 
 def windows_bundle(temp):
@@ -115,6 +136,9 @@ Description: Offline Northern Sámi transcription
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zzstd", "-z3", "--build", package, PACKAGE], check=True)
     subprocess.run(["dpkg-deb", "--info", PACKAGE], check=True)
     subprocess.run(["dpkg-deb", "-x", PACKAGE, temp / "extracted"], check=True)
+    installed_icon = temp / "extracted" / icon.relative_to(package)
+    if installed_icon.read_bytes() != (ROOT / "assets/icon.png").read_bytes():
+        raise RuntimeError("Incorrect application menu icon in DEB")
     return temp / "extracted/usr/lib/sami-scribe"
 
 
