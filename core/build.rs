@@ -106,7 +106,13 @@ fn main() {
             println!("cargo:rustc-link-lib=framework=Accelerate");
         }
         "android" => println!("cargo:rustc-link-lib=log"),
-        "windows" if env::var("CARGO_CFG_TARGET_ENV").unwrap() == "msvc" => {}
+        "windows" => {
+            // ggml reads the Windows CPU description with RegOpenKeyExA.
+            println!("cargo:rustc-link-lib=advapi32");
+            if env::var("CARGO_CFG_TARGET_ENV").unwrap() != "msvc" {
+                println!("cargo:rustc-link-lib=stdc++");
+            }
+        }
         _ => println!("cargo:rustc-link-lib=stdc++"),
     }
 }
