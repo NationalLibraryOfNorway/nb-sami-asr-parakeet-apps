@@ -222,10 +222,19 @@ fn desktop() -> Result<()> {
         .with_inner_size(LogicalSize::new(1110., 740.))
         .with_min_inner_size(LogicalSize::new(815., 590.))
         .build(&event_loop)?;
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::{IconExtWindows, WindowExtWindows};
+        if let Ok(icon) = tao::window::Icon::from_resource(1, None) {
+            window.set_window_icon(Some(icon.clone()));
+            window.set_taskbar_icon(Some(icon));
+        }
+    }
     let proxy = event_loop.create_proxy();
     let ipc = proxy.clone();
     let drop_proxy = proxy.clone();
     let html = include_str!("../ui/index.html")
+        .replace("<!--APP_ICON-->", include_str!("../../assets/icon.svg"))
         .replace("/*CSS*/", include_str!("../ui/style.css"))
         .replace("/*JS*/", include_str!("../ui/app.js"));
     let builder = WebViewBuilder::new()
@@ -256,8 +265,13 @@ fn desktop() -> Result<()> {
         });
     #[cfg(target_os = "linux")]
     let web = {
+        use gtk::{gdk_pixbuf::Pixbuf, prelude::GtkWindowExt};
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
+        let png = include_bytes!("../../assets/icon.png");
+        if let Ok(icon) = Pixbuf::from_read(std::io::Cursor::new(png.as_slice())) {
+            window.gtk_window().set_icon(Some(&icon));
+        }
         builder.build_gtk(window.default_vbox().unwrap())?
     };
     #[cfg(not(target_os = "linux"))]

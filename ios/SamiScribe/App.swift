@@ -142,11 +142,11 @@ private struct Studio: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "waveform")
-                .font(.title2.bold())
-                .foregroundStyle(Palette.mint)
+            Image("BrandMark")
+                .resizable()
                 .frame(width: 40, height: 40)
-                .background(Palette.ink, in: RoundedRectangle(cornerRadius: 13))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
             Text("Sámi Scribe")
                 .font(.system(.title, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)

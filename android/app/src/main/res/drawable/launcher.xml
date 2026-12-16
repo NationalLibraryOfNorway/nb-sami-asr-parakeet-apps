@@ -1,0 +1,7 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/logo_background" />
+    <foreground>
+        <!-- Keep the signal inside the adaptive icon safe area on round launchers. -->
+        <inset android:drawable="@drawable/icon" android:inset="16%" />
+    </foreground>
+</adaptive-icon>
