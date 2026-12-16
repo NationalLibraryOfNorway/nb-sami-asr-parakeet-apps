@@ -1,0 +1,64 @@
+name: Attach additional standalone Linux builds
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Standalone Linux binaries run on main
+        type: string
+        required: true
+      x64_sha256:
+        description: x64 executable SHA-256 from the offline test log
+        type: string
+        required: true
+      arm64_sha256:
+        description: ARM64 executable SHA-256 from the offline test log
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require successful packaging from this branch and the released app sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $RUN_ID =~ ^[0-9]+$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -er '
+            select(.event == "workflow_dispatch" and .head_branch == "main" and
+              .path == ".github/workflows/portable-linux.yml" and .conclusion == "success" and
+              .head_repository.full_name == .repository.full_name) | .head_sha')
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- scripts .github/workflows/portable-linux.yml desktop core native Cargo.* assets/NOTICE.txt assets/icon.* ':(exclude)scripts/verify_portable_linux.py'
+          tag=$(python3 -c 'import tomllib; print("v"+tomllib.load(open("desktop/Cargo.toml","rb"))["package"]["version"])')
+          gh release view "$tag" --json isDraft | jq -e '.isDraft == false'
+          git diff --exit-code "refs/tags/$tag" "$sha" -- desktop core native Cargo.* assets/NOTICE.txt assets/icon.* scripts/setup.py
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: portable-*
+          path: dist/incoming
+      - name: Verify the two executable digests, models and notices
+        env:
+          X64: ${{ inputs.x64_sha256 }}
+          ARM64: ${{ inputs.arm64_sha256 }}
+        run: |
+          mkdir dist/verified
+          python3 scripts/verify_portable_linux.py
+      - name: Append verified builds and their checksum file without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/verified/*
