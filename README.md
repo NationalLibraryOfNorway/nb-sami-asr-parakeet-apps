@@ -4,8 +4,8 @@ Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs
 
 | Platform | How to try it | Verification during development |
 |---|---|---|
-| macOS | Open `dist/macos/Sámi Scribe.app` after packaging | Universal ARM64 and x86-64 binary. Tested on Apple Silicon with macOS 15.7.3. |
-| Windows and Linux | Build on the target OS using the steps below | Native C++ inference libraries and smoke executables cross-linked for x86-64 and ARM64. Full desktop builds and runtime tests pending. |
+| macOS | Open `dist/macos/Sámi Scribe.app` after packaging | Universal ARM64 and x86-64 binary. Tested both slices on Apple Silicon with macOS 15.7.3, the Intel slice under Rosetta. |
+| Windows and Linux | Build on the target OS using the steps below | [Windows](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49755706051/job/153277871934) and [Ubuntu 24.04](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49754757931/job/153274730598) x86-64 release builds and unit tests passed. The native inference code also cross-linked for ARM64. Interactive and audio testing pending. |
 | Android 9+ | [Build and install the APK](android/README.md) | ARM64 and x86-64 APK. File import, controls and live replay checked on an ARM64 emulator. |
 | iOS 17+ | [Build and sign in Xcode](ios/README.md) | Unsigned iPhone build and simulator build. File import and live replay checked in the iPhone 16 Simulator. |
 
@@ -35,7 +35,7 @@ Install Rust through rustup (tested with 1.94.0), Git, Python 3.9+, CMake and a 
 sudo apt-get install build-essential cmake git python3 pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev libxdo-dev
 ```
 
-On x86-64 use a recent CPU with AVX2, FMA, F16C and BMI2. On ARM64 use a native ARM64 toolchain. From the repository root, run the following commands. Windows users can substitute `py -3` for `python3`.
+Intel macOS uses the SSE4.2 build. On x86-64 Windows and Linux use a recent CPU with AVX2, FMA, F16C and BMI2. On ARM64 use a native ARM64 toolchain. From the repository root, run the following commands. Windows users can substitute `py -3` for `python3`.
 
 ```sh
 rustup toolchain install 1.94.0
@@ -76,6 +76,16 @@ cargo run --locked --release -- --transcribe /absolute/path/to/audio.wav --speak
 
 For compile checks without downloading weights use `python3 scripts/setup.py --sources-only`. A manual GitHub Actions workflow builds and runs model-independent tests on Windows, Linux and macOS. To use external directories, set absolute paths in `PARAKEET_DIR`, `SAMI_MODELS` and `CARGO_TARGET_DIR` before setup and keep them set while building.
 
+### Local accuracy check
+
+If you already have access to a Northern Sámi WebDataset test shard, run the following command on macOS. On Linux, substitute the path to the packaged executable.
+
+```sh
+python3 scripts/evaluate.py "dist/macos/Sámi Scribe.app/Contents/MacOS/sami-scribe" /path/to/test/data-00000-of-00016.tar.gz
+```
+
+The evaluator transcribes each WAV independently, reading the matching JSON `text` field. It case-folds both strings, extracts Unicode word tokens, and divides total word-level edit distance by total reference words. It reports aggregate counts only. Add `--live` for incremental decoding or `--limit 3` for a quick check. Use locally authorized data and keep private recordings and reference text outside the checkout. Results from a single shard may vary significantly from a full evaluation.
+
 ## Models and processing
 
 - [NbAiLab Northern Sámi Parakeet TDT](https://huggingface.co/NbAiLab/nb-sami-asr-north-parakeet-e20-lr1p25e-3-g4) supplies the Q5_K weights. The setup script verifies the portable archive and extracts only `model.gguf`. It never executes that archive. The associated [Northern Sámi WebDataset](https://huggingface.co/datasets/NbAiLab/nb-asr-north-sami-webdata) is access-controlled. It is not needed to build or run the apps.
@@ -88,4 +98,4 @@ The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when n
 
 Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
 
-The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. The Android emulator took 48–64 seconds to replay this recording with both models. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.
+The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. Live replay with speaker labels took 7.7 seconds on Apple Silicon, 38.8 seconds for the x86-64 build under Rosetta and 48–64 seconds on the Android emulator. These are unpaced single-recording checks. The Rosetta result does not measure native Intel hardware. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.

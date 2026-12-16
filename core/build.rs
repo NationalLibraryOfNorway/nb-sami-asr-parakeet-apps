@@ -48,6 +48,13 @@ fn main() {
             } else {
                 "-DCMAKE_OSX_ARCHITECTURES=x86_64"
             });
+            if !arm {
+                // Use the SSE4.2 implementations in the Intel slice, including
+                // on Macs running the binary through Rosetta.
+                for feature in ["AVX", "AVX2", "FMA", "F16C", "BMI2", "LLAMAFILE"] {
+                    conf.arg(format!("-DGGML_{feature}=OFF"));
+                }
+            }
             if os == "ios" {
                 let sim = !arm || env::var("TARGET").unwrap().ends_with("-sim");
                 conf.arg("-DCMAKE_SYSTEM_NAME=iOS")
