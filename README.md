@@ -55,7 +55,7 @@ You can switch during a session. Controls and speaker labels change immediately,
 
 ## Screenshots
 
-All three apps transcribed the same clip made from [NbAiLab’s two public Northern Sámi recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). The timestamps and speaker labels show the change to **Speaker 2** at **00:11**.
+All three apps transcribed two [Northern Sámi recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). The timestamps and speaker labels show the change to **Speaker 2** at **00:11**.
 
 [![Sámi Scribe on macOS with the live microphone controls beside a completed two-speaker transcript](assets/screenshots/desktop.png)](assets/screenshots/desktop.png)
 
@@ -173,4 +173,4 @@ The [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorw
 
 Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
 
-The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [NbAiLab reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. In the 0.1.0 benchmark, live replay with speaker labels took 7.7 seconds on Apple Silicon, 38.8 seconds for the x86-64 build under Rosetta and 48–64 seconds on the Android emulator. These are unpaced single-recording checks. The Rosetta result does not measure native Intel hardware. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.
+The Mac, Android emulator and iPhone simulator all produced two distinct speaker labels on a 24.6-second test made from the two [reference recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). Real-time speed depends on CPU, temperature, load and speaker analysis. In the 0.1.0 benchmark, live replay with speaker labels took 7.7 seconds on Apple Silicon, 38.8 seconds for the x86-64 build under Rosetta and 48–64 seconds on the Android emulator. These are unpaced single-recording checks. The Rosetta result does not measure native Intel hardware. Physical phone throughput and microphone quality remain unverified. If text falls behind, disable speakers for the next run or transcribe a recording in file mode.
