@@ -1,0 +1,147 @@
+import AVFoundation
+import Observation
+
+/// Keep microphone replays and files being exported outside Documents and backups.
+/// Each object owns just its own private directory. Launch also sweeps leftovers
+/// from a previous process killed by the system before deinit could run.
+final class SessionFiles {
+    private static let root = FileManager.default.temporaryDirectory.appending(path: "ScribeSession")
+    private let directory = root.appending(path: UUID().uuidString)
+
+    static func removeStaleFiles() {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUnlessOpen])
+    }
+
+    func file(_ name: String) -> URL { directory.appending(path: name) }
+    deinit { try? FileManager.default.removeItem(at: directory) }
+}
+
+/// Keep scoped file access open for the entire preview, transcription and review.
+/// Live audio uses the exact mono samples fed to the recognizer.
+final class ReviewAudio {
+    let url: URL
+    private let scoped: Bool
+    private let owner: SessionFiles?
+
+    init(file: URL) {
+        url = file
+        owner = nil
+        scoped = file.startAccessingSecurityScopedResource()
+    }
+
+    init(recording: SessionFiles) {
+        url = recording.file("session.caf")
+        scoped = false
+        owner = recording
+    }
+
+    deinit { if scoped { url.stopAccessingSecurityScopedResource() } }
+}
+
+final class LiveArchive {
+    let audio: ReviewAudio
+    private let file: AVAudioFile
+
+    init() throws {
+        audio = try ReviewAudio(recording: SessionFiles())
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false
+        ]
+        file = try AVAudioFile(forWriting: audio.url, settings: settings)
+    }
+
+    func append(_ pcm: [Float]) throws {
+        guard !pcm.isEmpty else { return }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(pcm.count)),
+              let samples = buffer.floatChannelData?[0] else { throw RecordingError.playbackError }
+        buffer.frameLength = AVAudioFrameCount(pcm.count)
+        pcm.withUnsafeBufferPointer { samples.update(from: $0.baseAddress!, count: $0.count) }
+        try file.write(from: buffer)
+    }
+}
+
+/// One continuous player follows the original timeline, including pauses
+/// between cues. Only update the transcript view when the active row changes.
+@MainActor @Observable
+final class Playback {
+    let audio: ReviewAudio
+    private let player: AVAudioPlayer
+    private(set) var position = 0.0
+    private(set) var playing = false
+    private(set) var activeIndex: Int?
+    var segments: [Segment] = []
+    private var ticker: Task<Void, Never>?
+    var duration: Double { player.duration }
+
+    init(_ audio: ReviewAudio) throws {
+        self.audio = audio
+        player = try AVAudioPlayer(contentsOf: audio.url)
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-silentPlayback") { player.volume = 0 }
+        #endif
+        guard player.duration.isFinite, player.duration > 0 else { throw RecordingError.fileEmpty }
+    }
+
+    func play(from start: Double? = nil) throws {
+        if let start { seek(start) }
+        if position >= duration { seek(0) }
+        guard !playing else { return }
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio)
+        try session.setActive(true)
+        guard player.play() else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            throw RecordingError.playbackError
+        }
+        playing = true
+        synchronize()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, let self else { return }
+                if !player.isPlaying {
+                    pause()
+                    seek(duration)
+                    return
+                }
+                synchronize()
+            }
+        }
+    }
+
+    func pause() {
+        guard playing else { return }
+        ticker?.cancel()
+        ticker = nil
+        player.pause()
+        playing = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func seek(_ seconds: Double) {
+        let target = min(duration, max(0, seconds))
+        if target >= duration { pause() }
+        player.currentTime = target
+        synchronize(at: target)
+    }
+
+    private func synchronize(at target: Double? = nil) {
+        position = target ?? player.currentTime
+        var low = 0, high = segments.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if segments[mid].start <= position { low = mid + 1 } else { high = mid }
+        }
+        let index = low > 0 && position < segments[low - 1].end ? low - 1 : nil
+        if index != activeIndex { activeIndex = index }
+    }
+}

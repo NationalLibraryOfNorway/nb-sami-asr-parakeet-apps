@@ -74,8 +74,10 @@ For a quick trial on an Apple silicon Mac, select an iPhone simulator instead.
 No signing team is needed for Simulator.
 
 Tap the globe to change the interface language. English is the default.
-Tap Import to choose an audio file or Record to use the microphone. Turn on
-speaker labels before you start. Copy or share the text before leaving the app.
+Tap Import to preview a recording. Choose a different file or tap Transcribe.
+For live speech tap Record. Enable speaker labels before you start.
+With timestamps on, tap a segment to listen from there, or play the full recording.
+Export the result as TXT, JSON, SRT or VTT before leaving the app.
 
 Apple's instructions for running an app and setting up signing
 https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices
@@ -131,6 +133,8 @@ Sámi Scribe for iPhone Simulator on Apple silicon
 4. Tap Sámi Scribe on its Home Screen. Tap the globe to change the interface
    language. Turn on speaker labels before you import or record audio.
    Both models run locally.
+5. Preview imported audio, then tap Transcribe. Tap a timestamped segment
+   to play from there. Export the transcript as TXT, JSON, SRT or VTT.
 
 This build runs only in Simulator. For a physical iPhone, use the separate
 iPhone Xcode kit to sign the app for your phone.

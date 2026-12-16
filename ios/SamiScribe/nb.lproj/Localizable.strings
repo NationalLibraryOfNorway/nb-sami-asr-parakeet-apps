@@ -71,3 +71,21 @@
 "noticesLink" = "Om modellene og programvaren";
 "notices" = "Rettigheter og lisenser";
 "done" = "Ferdig";
+
+/* Playback and export */
+"transcribe" = "Transkriber";
+"change" = "Bytt fil";
+"clearFile" = "Fjern fil";
+"playSegment" = "Spill av fra dette segmentet";
+"previewHelp" = "Lytt til lyden eller velg en annen fil. Trykk på Transkriber når du er klar.";
+"play" = "Spill av";
+"pause" = "Pause";
+"position" = "Avspillingsposisjon";
+"playbackError" = "Kan ikke spille av lyden.";
+"export" = "Eksporter";
+"playAll" = "Spill fra starten";
+"exportError" = "Kunne ikke lagre transkripsjonen.";
+"txt" = "Ren tekst · TXT";
+"srt" = "Undertekster · SRT";
+"vtt" = "Undertekster · WebVTT";
+"json" = "Segmenter · JSON";

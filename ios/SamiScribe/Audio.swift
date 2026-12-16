@@ -5,7 +5,7 @@ import AVFoundation
 enum RecordingError: String, Error {
     case monoConversion, conversionFailed, noTrack, microphoneChanged, microphoneBacklog
     case microphoneMissing, microphoneStart, fileAccess, fileEmpty, modelsMissing
-    case parakeetFailure, nemotronFailure, engineStopped
+    case parakeetFailure, nemotronFailure, engineStopped, playbackError, exportError
 }
 
 /// One converter per session preserves resampler state across input buffers.

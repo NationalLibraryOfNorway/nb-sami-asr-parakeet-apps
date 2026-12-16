@@ -71,3 +71,21 @@
 "noticesLink" = "Model and software notices";
 "notices" = "Notices";
 "done" = "Done";
+
+/* Playback and export */
+"transcribe" = "Transcribe";
+"change" = "Change file";
+"clearFile" = "Remove file";
+"playSegment" = "Play from this segment";
+"previewHelp" = "Preview the audio or choose another file. Tap Transcribe when you’re ready.";
+"play" = "Play";
+"pause" = "Pause";
+"position" = "Playback position";
+"playbackError" = "Cannot play this audio.";
+"export" = "Export";
+"playAll" = "Play from the beginning";
+"exportError" = "Could not save the transcript.";
+"txt" = "Plain text · TXT";
+"srt" = "Subtitles · SRT";
+"vtt" = "Subtitles · WebVTT";
+"json" = "Segments · JSON";

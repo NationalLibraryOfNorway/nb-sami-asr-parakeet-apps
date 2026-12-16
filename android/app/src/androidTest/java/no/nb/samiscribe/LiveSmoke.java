@@ -2,6 +2,7 @@ package no.nb.samiscribe;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -44,11 +45,13 @@ public final class LiveSmoke extends Instrumentation {
     }
 
     private String transcribe(File clip) throws Exception {
-        try (SpeechEngine engine = new SpeechEngine(getTargetContext(), true, true)) {
+        try (SpeechEngine engine = new SpeechEngine(getTargetContext(), true, true);
+             LiveAudio recording = new LiveAudio(getTargetContext().getCacheDir())) {
             long start = SystemClock.elapsedRealtime();
             AudioSource audio = new AudioSource(new AudioSource.Sink() {
                 @Override public void level(float peak, double seconds) {}
                 @Override public void samples(float[] pcm, int rate) throws Exception {
+                    recording.append(pcm, rate);
                     duration += pcm.length / (double) rate;
                     JSONArray update = engine.feed(pcm, rate);
                     if (update == null) return;
@@ -76,9 +79,44 @@ public final class LiveSmoke extends Instrumentation {
                 if (speaker > 0) speakers.add(speaker);
             }
             if (speakers.size() < (expectTwo ? 2 : 1)) throw new AssertionError("Missing speaker labels");
+            checkReplay(recording);
+            checkExports(segments);
             return String.format(Locale.ROOT,
                     "%.1fs audio, %.1fs processing, %d updates, %d segments, %d speakers",
                     duration, processing, updates, segments.length(), speakers.size());
+        }
+    }
+
+    private void checkReplay(LiveAudio recording) throws Exception {
+        MediaPlayer player = new MediaPlayer();
+        try {
+            player.setDataSource(recording.finish());
+            recording.close(); // Match the activity's handoff to Android's player.
+            player.prepare();
+            if (Math.abs(player.getDuration() - duration * 1000) > 10) {
+                throw new AssertionError("Wrong replay length");
+            }
+        } finally {
+            player.release();
+        }
+    }
+
+    private void checkExports(JSONArray segments) throws Exception {
+        var ui = AppLanguage.ENGLISH.localize(getTargetContext());
+        String srt = Transcript.export(ui, segments, true, Transcript.Format.SRT, "");
+        String vtt = Transcript.export(ui, segments, false, Transcript.Format.VTT, "");
+        String json = Transcript.export(ui, segments, false, Transcript.Format.JSON, "");
+        if (!srt.startsWith("1\n") || !srt.contains("Speaker ") || !srt.contains(",")
+                || !vtt.startsWith("WEBVTT\n\n") || vtt.contains("Speaker ") || !vtt.contains(".")
+                || srt.split(" --> ").length != segments.length() + 1
+                || vtt.split(" --> ").length != segments.length() + 1
+                || new JSONArray(json).length() != segments.length() || json.contains("\"speaker\"")) {
+            throw new AssertionError("Unexpected export content");
+        }
+        var adjacent = new JSONArray("[{start:1,end:2},{start:2,end:3}]");
+        if (Transcript.activeIndex(adjacent, 999) != -1 || Transcript.activeIndex(adjacent, 1000) != 0
+                || Transcript.activeIndex(adjacent, 2000) != 1 || Transcript.activeIndex(adjacent, 3000) != -1) {
+            throw new AssertionError("Cue boundary mismatch");
         }
     }
 }

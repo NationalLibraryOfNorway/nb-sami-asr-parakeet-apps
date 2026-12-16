@@ -24,7 +24,7 @@
     <string name="copied">Copied</string>
     <string name="share_transcript">Share transcript</string>
     <string name="speakers_next">Speaker labels will be added to the next transcription.</string>
-    <string name="too_long">Transcript too long to send at once. Select a smaller section to copy.</string>
+    <string name="too_long">Transcript too long to send at once. Save it as a file.</string>
     <string name="enable_mic">Allow microphone access in Settings to transcribe live speech.</string>
     <string name="replace_title">Replace this transcript?</string>
     <string name="keep">Copy or share it first if you want to keep it.</string>
@@ -56,4 +56,18 @@
     <string name="unsupported_audio">Unsupported audio encoding. Try 16-bit PCM WAV.</string>
     <string name="about_text">Audio is processed on this device. Recordings and transcripts are not saved automatically. Turn on Speakers before starting to estimate who spoke when.</string>
     <string name="no_credits">Model credits unavailable.</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="restart">Play from the beginning</string>
+    <string name="position">Playback position</string>
+    <string name="transcribe">Transcribe</string>
+    <string name="change">Choose another</string>
+    <string name="playback_failed">Cannot play this audio.</string>
+    <string name="save">Save transcript</string>
+    <string name="txt">Plain text (.txt)</string>
+    <string name="srt">SubRip subtitles (.srt)</string>
+    <string name="vtt">WebVTT subtitles (.vtt)</string>
+    <string name="json">Segments (.json)</string>
+    <string name="saved">Transcript saved</string>
+    <string name="save_failed">Could not save the transcript.</string>
 </resources>

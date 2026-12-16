@@ -71,3 +71,21 @@
 "noticesLink" = "Modeallaid ja prográmmaid birra";
 "notices" = "Dieđut";
 "done" = "Gárvvis";
+
+/* Playback and export */
+"transcribe" = "Litterere";
+"change" = "Molssot fiilla";
+"clearFile" = "Váldde fiilla eret";
+"playSegment" = "Čuojat dán oasi rájes";
+"previewHelp" = "Guldal jiena dahje vállje eará fiilla. Deaddil Litterere go leat gárvvis.";
+"play" = "Čuojat";
+"pause" = "Bisset gaskkal";
+"position" = "Čuojaheami sadji";
+"playbackError" = "Ii sáhte čuojahit jiena.";
+"export" = "Vurke ná";
+"playAll" = "Čuojat álggu rájes";
+"exportError" = "Ii sáhttán vurket teavstta.";
+"txt" = "Dábálaš teaksta · TXT";
+"srt" = "Vuolleteavsttat · SRT";
+"vtt" = "Vuolleteavsttat · WebVTT";
+"json" = "Oasit · JSON";

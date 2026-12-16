@@ -16,7 +16,9 @@ check_transcript() {
     language=$1
     label=$2
     shift 2
-    : > "$docs/result.txt"
+    for file in result.txt review.txt export.txt export.json export.vtt export.srt; do
+        : > "$docs/$file"
+    done
     xcrun simctl launch --terminate-running-process "$id" "$bundle" -testAudio -interfaceLanguage "$language" "$@"
     seconds=0
     while [ ! -s "$docs/result.txt" ] && [ "$seconds" -lt 120 ]; do
@@ -27,6 +29,45 @@ check_transcript() {
     cat "$docs/result.txt"
     echo
     if grep -q "^ERROR " "$docs/result.txt"; then exit 1; fi
+    python3 - "$docs" "$1" "$label" <<'PYTEST'
+import html
+import json
+from pathlib import Path
+import sys
+import wave
+
+docs, plain, label = Path(sys.argv[1]), sys.argv[2] == "-plain", sys.argv[3]
+with wave.open(str(docs/"test.wav")) as audio:
+    duration = audio.getnframes() / audio.getframerate()
+assert abs(float((docs/"review.txt").read_text()) - duration) < 0.1
+assert (docs/"export.txt").read_bytes() == (docs/"result.txt").read_bytes()
+segments = json.loads((docs/"export.json").read_text())
+assert len(segments) >= 2 and all(s["text"] and not s["partial"] for s in segments)
+if plain:
+    assert all("speaker" not in s for s in segments)
+else:
+    assert {1, 2} <= {s.get("speaker") for s in segments}
+
+def cue_time(value, sep):
+    ms = round(value * 1000)
+    sec = ms // 1000
+    return f"{sec//3600:02}:{sec//60%60:02}:{sec%60:02}{sep}{ms%1000:03}"
+
+for ext, sep in (("srt", ","), ("vtt", ".")):
+    blocks = (docs/("export."+ext)).read_text().strip().split("\n\n")
+    if ext == "vtt":
+        assert blocks.pop(0) == "WEBVTT"
+    assert len(segments) == len(blocks)
+    for i, (segment, block) in enumerate(zip(segments, blocks), 1):
+        lines = block.splitlines()
+        if ext == "srt":
+            assert lines.pop(0) == str(i)
+        end = max(segment["start"] + 0.08, segment["end"])
+        assert lines[0] == cue_time(segment["start"], sep) + " --> " + cue_time(end, sep)
+        prefix = f"{label} {segment['speaker']}: " if "speaker" in segment else ""
+        expected = prefix + segment["text"]
+        assert lines[1] == (html.escape(expected, quote=False) if ext == "vtt" else expected)
+PYTEST
     if [ "$1" = -plain ]; then
         if grep -Eq '^\[|Speaker [0-9]' "$docs/result.txt"; then
             echo "Unexpected labels in plain text" >&2

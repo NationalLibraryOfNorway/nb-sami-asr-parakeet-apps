@@ -21,7 +21,7 @@
     <string name="copied">Kopiert</string>
     <string name="share_transcript">Del transkripsjon</string>
     <string name="speakers_next">Talarane blir merkte i neste transkripsjon.</string>
-    <string name="too_long">Teksten er for lang til å sende på éin gong. Vel ein kortare del å kopiere.</string>
+    <string name="too_long">Teksten er for lang til å sende på éin gong. Lagre han som fil.</string>
     <string name="enable_mic">Gje tilgang til mikrofonen i Innstillingar for å transkribere i sanntid.</string>
     <string name="replace_title">Byte ut denne transkripsjonen?</string>
     <string name="keep">Kopier eller del teksten først om du vil ta vare på han.</string>
@@ -53,4 +53,18 @@
     <string name="unsupported_audio">Lydformatet er ikkje støtta. Prøv 16-bits PCM WAV.</string>
     <string name="about_text">Lyden blir behandla på denne eininga. Opptak og transkripsjonar blir ikkje lagra automatisk. Slå på «Talarar» før du startar for å få eit overslag over kven som snakka når.</string>
     <string name="no_credits">Modellinformasjonen er utilgjengeleg.</string>
+    <string name="play">Spel av</string>
+    <string name="pause">Pause</string>
+    <string name="restart">Spel frå starten</string>
+    <string name="position">Avspelingsposisjon</string>
+    <string name="transcribe">Transkriber</string>
+    <string name="change">Vel ei anna</string>
+    <string name="playback_failed">Kan ikkje spele av lyden.</string>
+    <string name="save">Lagre transkripsjon</string>
+    <string name="txt">Rein tekst (.txt)</string>
+    <string name="srt">Undertekstar i SubRip (.srt)</string>
+    <string name="vtt">Undertekstar i WebVTT (.vtt)</string>
+    <string name="json">Segment (.json)</string>
+    <string name="saved">Transkripsjonen er lagra</string>
+    <string name="save_failed">Kunne ikkje lagre transkripsjonen.</string>
 </resources>

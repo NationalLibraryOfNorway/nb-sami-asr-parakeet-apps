@@ -10,7 +10,8 @@ func clockText(_ value: Double) -> String {
 
 @MainActor @Observable
 final class Recorder {
-    enum Phase { case ready, requesting, opening, live, file, stopping, done, cancelled }
+    enum Phase { case ready, preview, requesting, opening, live, file, stopping, done, cancelled }
+    private(set) var playback: Playback?
     var timestamps = true
     var speakers = false
     var failure: RecordingError?
@@ -47,23 +48,35 @@ final class Recorder {
 
     var busy: Bool {
         switch phase {
-        case .ready, .done, .cancelled: return false
+        case .ready, .preview, .done, .cancelled: return false
         default: return true
         }
     }
 
+    func exportData(_ format: TranscriptFormat, in language: AppLanguage) throws -> Data {
+        try format.data(segments, language: language, timestamps: timestamps, speakers: speakers)
+    }
+
     func transcript(in language: AppLanguage) -> String {
-        segments.map { segment in
-            var parts = [String]()
-            if timestamps { parts.append("[\(clockText(segment.start)) – \(clockText(segment.end))]") }
-            if speakers && segment.speaker > 0 { parts.append(language.speaker(segment.speaker)) }
-            parts.append(segment.text)
-            return parts.joined(separator: "  ")
-        }.joined(separator: "\n")
+        guard let data = try? exportData(.txt, in: language) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func play(from time: Double? = nil) {
+        guard !busy else { return }
+        do { try playback?.play(from: time) }
+        catch { failure = .playbackError }
+    }
+
+    var hasSelectedFile: Bool {
+        if case .file = inputName { return playback != nil }
+        return false
     }
 
     func clear() {
         guard !busy else { return }
+        playback?.pause()
+        playback = nil
         phase = .ready
         inputName = nil
         segments.removeAll()
@@ -75,6 +88,7 @@ final class Recorder {
 
     func record() async {
         guard !busy else { return }
+        playback?.pause()
         let previous = phase
         phase = .requesting
         guard await AVAudioApplication.requestRecordPermission() else {
@@ -96,9 +110,24 @@ final class Recorder {
         }
     }
 
-    func open(_ url: URL) {
+    func select(_ url: URL) {
         guard !busy else { return }
-        start(.file(url), name: .file(url.lastPathComponent))
+        do {
+            let preview = try Playback(ReviewAudio(file: url))
+            clear()
+            playback = preview
+            inputName = .file(url.lastPathComponent)
+            phase = .preview
+        } catch { failure = error as? RecordingError ?? .fileAccess }
+    }
+
+    func transcribe() {
+        guard !busy, hasSelectedFile, let file = playback else { return }
+        file.pause()
+        file.segments = []
+        file.seek(0)
+        start(.file(file.audio), name: .file(file.audio.url.lastPathComponent))
+        playback = file
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -140,6 +169,8 @@ final class Recorder {
         case let .opened(duration):
             self.duration = duration
             if phase != .stopping { phase = recordingSince == nil ? .file : .live }
+        case .review(let audio):
+            playback = audio.flatMap { try? Playback($0) }
         case let .progress(seconds, segments, volume):
             elapsed = seconds
             if let segments { self.segments = segments }
@@ -153,13 +184,24 @@ final class Recorder {
             worker = nil
             UIApplication.shared.isIdleTimerDisabled = savedIdlePreference
             phase = (cancelled || error != nil) ? .cancelled : .done
-            if !cancelled { failure = error }
+            playback?.segments = segments
+            if !cancelled {
+                failure = error
+                if error == nil && !segments.isEmpty && playback == nil { failure = .playbackError }
+            }
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-testAudio") {
                 let output = URL.documentsDirectory.appending(path: "result.txt")
                 let language = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey)
                     .flatMap(AppLanguage.init(rawValue:)) ?? .english
                 let result = error.map { "ERROR " + language[$0.rawValue] } ?? transcript(in: language)
+                for format in TranscriptFormat.allCases {
+                    let path = URL.documentsDirectory.appending(path: "export." + format.rawValue)
+                    try? exportData(format, in: language).write(to: path, options: .atomic)
+                }
+                let ready = playback?.duration ?? 0
+                let review = URL.documentsDirectory.appending(path: "review.txt")
+                try? String(ready).write(to: review, atomically: true, encoding: .utf8)
                 try? result.write(to: output, atomically: true, encoding: .utf8)
             }
             #endif

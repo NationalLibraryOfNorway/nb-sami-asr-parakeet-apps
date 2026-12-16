@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 @main
 struct SamiScribeApp: App {
+    init() { SessionFiles.removeStaleFiles() }
+
     var body: some Scene {
         WindowGroup {
             Studio()
@@ -31,6 +33,11 @@ private struct Studio: View {
     @State private var confirmingClear = false
     @State private var replacing = false
     @State private var pendingURL: URL?
+    @State private var export: TranscriptExport?
+
+    private var preview: Bool {
+        !recorder.busy && recorder.hasSelectedFile && recorder.segments.isEmpty
+    }
 
     private var sourceName: String { recorder.sourceName(in: language) }
 
@@ -56,6 +63,11 @@ private struct Studio: View {
             .onChange(of: recorder.segments.last) {
                 if recorder.phase == .live { reader.scrollTo("end", anchor: .bottom) }
             }
+            .onChange(of: recorder.playback?.activeIndex) {
+                if let index = recorder.playback?.activeIndex {
+                    withAnimation(.easeOut(duration: 0.18)) { reader.scrollTo(index) }
+                }
+            }
         }
     }
 
@@ -73,12 +85,19 @@ private struct Studio: View {
         .safeAreaInset(edge: .bottom) {
             if recorder.busy {
                 stopBar
+            } else if !preview, let player = recorder.playback {
+                PlaybackBar(recorder: recorder, player: player, language: language)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .frame(maxWidth: 680)
+                    .background(.regularMaterial)
+                    .overlay(alignment: .top) { Divider() }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             do { begin(try result.get()) }
             catch { recorder.failure = error as? RecordingError ?? .fileAccess }
         }
+        .sheet(item: $export) { SaveTranscript(export: $0) }
         .sheet(isPresented: $showingInfo) { Information(language: language) }
         .alert(language["replaceTitle"], isPresented: $replacing) {
             Button(language["replace"], role: .destructive) { begin(pendingURL, confirmed: true) }
@@ -94,18 +113,31 @@ private struct Studio: View {
             }
             Button(language["cancel"], role: .cancel) {}
         } message: { Text(language["permissionHelp"]) }
-        .alert(language["interrupted"], isPresented: Binding(
+        .alert("Sámi Scribe", isPresented: Binding(
             get: { recorder.failure != nil },
             set: { if !$0 { recorder.failure = nil } }
         )) {
             Button(language["ok"]) {}
         } message: { Text(recorder.failure.map { language[$0.rawValue] } ?? "") }
         .onChange(of: scenePhase) {
-            if scenePhase == .background { recorder.endRecordingIfNeeded() }
+            if scenePhase == .background {
+                recorder.playback?.pause()
+                recorder.endRecordingIfNeeded()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            SessionFiles.removeStaleFiles()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+            .receive(on: DispatchQueue.main)) { info in
+            if (info.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                recorder.playback?.pause()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
             .receive(on: DispatchQueue.main)) { info in
             if (info.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
+                recorder.playback?.pause()
                 recorder.endRecordingIfNeeded()
             }
         }
@@ -125,7 +157,8 @@ private struct Studio: View {
                     do { try recorder.replay(audio) }
                     catch { recorder.failure = error as? RecordingError ?? .fileAccess }
                 } else {
-                    recorder.open(audio)
+                    recorder.select(audio)
+                    if !args.contains("-preview") { recorder.transcribe() }
                 }
             }
         }
@@ -140,7 +173,7 @@ private struct Studio: View {
             return
         }
         pendingURL = nil
-        if let url { recorder.open(url) }
+        if let url { recorder.select(url) }
         else { Task { await recorder.record() } }
     }
 
@@ -190,7 +223,20 @@ private struct Studio: View {
             if recorder.busy {
                 activeSource
             } else {
-                Waveform(samples: recorder.history, listening: false)
+                if preview, let player = recorder.playback {
+                    HStack {
+                        Image(systemName: "waveform")
+                        Text(verbatim: sourceName).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button(action: recorder.clear) {
+                            Image(systemName: "xmark.circle.fill").frame(width: 40, height: 40)
+                        }.accessibilityLabel(language["clearFile"])
+                    }
+                    PlaybackBar(recorder: recorder, player: player, language: language)
+                        .tint(Palette.mint)
+                } else if recorder.segments.isEmpty {
+                    Waveform(samples: recorder.history, listening: false)
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { actions }
                     VStack(spacing: 10) { actions }
@@ -203,22 +249,32 @@ private struct Studio: View {
     }
 
     @ViewBuilder private var actions: some View {
-        Button { begin(nil) } label: {
-            Label(language["record"], systemImage: "mic.fill")
+        Button {
+            if preview { recorder.transcribe() }
+            else { recorder.playback?.pause(); begin(nil) }
+        } label: {
+            Label(language[preview ? "transcribe" : "record"], systemImage: preview ? "text.bubble" : "mic.fill")
                 .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(Palette.coral, in: RoundedRectangle(cornerRadius: 14))
         }
         .foregroundStyle(Palette.ink)
         .font(.headline)
+        .accessibilityIdentifier(preview ? "transcribe" : "record")
 
-        Button { importing = true } label: {
-            Label(language["import"], systemImage: "folder")
+        Button {
+            recorder.playback?.pause()
+            importing = true
+        } label: {
+            Label(language[preview ? "change" : "import"], systemImage: "folder")
                 .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
         }
         .font(.headline)
+        .accessibilityIdentifier("import")
     }
 
     @ViewBuilder private var activeSource: some View {
@@ -267,7 +323,7 @@ private struct Studio: View {
 
     private var status: String {
         switch recorder.phase {
-        case .ready: return language["ready"]
+        case .ready, .preview: return language["ready"]
         case .requesting: return language["requesting"]
         case .opening: return language["loading"]
         case .stopping: return language["finishing"]
@@ -282,7 +338,7 @@ private struct Studio: View {
         VStack(spacing: 13) {
             Toggle(isOn: $recorder.timestamps) {
                 Label(language["timestamps"], systemImage: "clock")
-            }
+            }.accessibilityIdentifier("timestamps")
             Divider()
             Toggle(isOn: $recorder.speakers) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -323,13 +379,27 @@ private struct Studio: View {
                     }
                     .accessibilityLabel(language["share"])
                     if !recorder.busy {
+                        Menu {
+                            ForEach(TranscriptFormat.allCases, id: \.self) { format in
+                                Button(language[format.rawValue]) { save(format) }
+                                    .accessibilityIdentifier("save-" + format.rawValue)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.down.doc").frame(width: 40, height: 44)
+                        }
+                        .accessibilityLabel(language["export"])
+                        .accessibilityIdentifier("export")
                         Button { confirmingClear = true } label: {
                             Image(systemName: "trash").frame(width: 40, height: 44)
                         }.accessibilityLabel(language["clearTranscript"])
                     }
+                } else if !recorder.busy && !preview && recorder.playback != nil {
+                    Button(action: recorder.clear) {
+                        Image(systemName: "trash").frame(width: 40, height: 44)
+                    }.accessibilityLabel(language["clearFile"])
                 }
             }
-            if !recorder.busy && !sourceName.isEmpty {
+            if !recorder.busy && !preview && !sourceName.isEmpty {
                 Text(verbatim: "\(status) · \(clockText(recorder.elapsed)) · \(sourceName)")
                     .lineLimit(1).truncationMode(.middle)
                     .font(.subheadline).foregroundStyle(Palette.ink.opacity(0.72))
@@ -342,6 +412,8 @@ private struct Studio: View {
             Image(systemName: "text.quote").font(.title).foregroundStyle(Palette.teal)
             if recorder.busy {
                 Text(language["waiting"])
+            } else if recorder.phase == .preview {
+                Text(language["previewHelp"])
             } else if recorder.phase == .done {
                 Text(language["noSpeech"])
             } else {
@@ -354,26 +426,103 @@ private struct Studio: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func save(_ format: TranscriptFormat) {
+        recorder.playback?.pause()
+        do {
+            let data = try recorder.exportData(format, in: language)
+            let base = recorder.hasSelectedFile ? (sourceName as NSString).deletingPathExtension : "SamiScribe"
+            export = try TranscriptExport(data, name: base, format: format)
+        } catch { recorder.failure = .exportError }
+    }
+
     private var transcript: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(recorder.segments.enumerated()), id: \.offset) { _, segment in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) {
-                        if recorder.speakers && segment.speaker > 0 {
-                            Text(language.speaker(segment.speaker)).foregroundStyle(Palette.teal)
-                        }
-                        if recorder.timestamps {
-                            Text("\(clockText(segment.start)) – \(clockText(segment.end))")
-                                .monospacedDigit().foregroundStyle(Palette.ink.opacity(0.72))
-                        }
-                        if segment.partial { Text(language["live"]).foregroundStyle(Palette.teal) }
-                    }.font(.caption.weight(.semibold))
-                    Text(verbatim: segment.text)
-                        .lineSpacing(4)
-                        .opacity(segment.partial ? 0.65 : 1)
-                        .textSelection(.enabled)
+        let playable = !recorder.busy && recorder.timestamps && recorder.playback != nil
+        let current = recorder.playback?.activeIndex
+        return LazyVStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(recorder.segments.enumerated()), id: \.offset) { index, segment in
+                let content = row(segment, playable: playable, active: index == current)
+                Group {
+                    if playable {
+                        Button { recorder.play(from: segment.start) } label: { content }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(language["playSegment"])
+                            .accessibilityIdentifier("segment-\(index)")
+                    } else {
+                        content.textSelection(.enabled)
+                    }
                 }
+                .id(index)
             }
+        }
+    }
+
+    private func row(_ segment: Segment, playable: Bool, active: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if recorder.timestamps || (recorder.speakers && segment.speaker > 0) || segment.partial {
+                HStack(spacing: 10) {
+                    if playable {
+                        Image(systemName: active ? "waveform" : "play.fill")
+                            .foregroundStyle(Palette.teal).accessibilityHidden(true)
+                    }
+                    if recorder.speakers && segment.speaker > 0 {
+                        Text(language.speaker(segment.speaker)).foregroundStyle(Palette.teal)
+                    }
+                    if recorder.timestamps {
+                        Text("\(clockText(segment.start)) – \(clockText(segment.end))")
+                            .monospacedDigit().foregroundStyle(Palette.ink.opacity(0.72))
+                    }
+                    if segment.partial { Text(language["live"]).foregroundStyle(Palette.teal) }
+                }.font(.caption.weight(.semibold))
+            }
+            Text(verbatim: segment.text)
+                .lineSpacing(4)
+                .opacity(segment.partial ? 0.65 : 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .background(active ? Palette.mint.opacity(0.44) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+private struct PlaybackBar: View {
+    let recorder: Recorder
+    let player: Playback
+    let language: AppLanguage
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { recorder.play(from: 0) } label: {
+                Image(systemName: "backward.end.fill").frame(width: 40, height: 44)
+            }
+            .accessibilityIdentifier("playAll")
+            .accessibilityLabel(language["playAll"])
+            Button {
+                if player.playing { player.pause() }
+                else { recorder.play() }
+            } label: {
+                Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                    .font(.headline)
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44).background(Palette.mint, in: Circle())
+            }
+            .accessibilityIdentifier("playPause")
+            .accessibilityLabel(language[player.playing ? "pause" : "play"])
+            VStack(spacing: 0) {
+                Slider(value: Binding(get: { player.position }, set: { player.seek($0) }),
+                       in: 0...player.duration)
+                    .accessibilityLabel(language["position"])
+                    .accessibilityValue(clockText(player.position))
+                HStack {
+                    Text(verbatim: clockText(player.position)).accessibilityIdentifier("playPosition")
+                    Spacer()
+                    Text(verbatim: clockText(player.duration))
+                }
+                .font(.caption.monospacedDigit())
+            }
+            .padding(.leading, 7)
         }
     }
 }

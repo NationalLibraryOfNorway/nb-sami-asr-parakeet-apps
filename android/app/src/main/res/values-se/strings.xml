@@ -21,7 +21,7 @@
     <string name="copied">Máŋgejuvvon</string>
     <string name="share_transcript">Juoge teavstta</string>
     <string name="speakers_next">Hállit merkejuvvojit čuovvovaš teakstii.</string>
-    <string name="too_long">Teaksta lea menddo guhki. Vállje oaneheappo oasi maid máŋget.</string>
+    <string name="too_long">Teaksta lea menddo guhki. Vurke dan fiilan.</string>
     <string name="enable_mic">Divtte appa geavahit mikrofovnna heivehusain, vai sáhtát báddet.</string>
     <string name="replace_title">Háliidatgo buhttet dálá teavstta?</string>
     <string name="keep">Máŋge dahje juoge teavstta vuos, jos háliidat dan vurket.</string>
@@ -53,4 +53,18 @@
     <string name="unsupported_audio">Jietnaformáhtta ii dorjojuvvo. Geahččal 16-bit PCM WAV.</string>
     <string name="about_text">Jietna gieđahallojuvvo dán ovttadagas. Báddemat ja teavsttat eai vurkejuvvo automáhtalaččat. Vállje «Hállit» ovdal go álggát, vai oainnát gii hálai goas.</string>
     <string name="no_credits">Modeallaid dieđut eai leat olámuttus.</string>
+    <string name="play">Čuojat</string>
+    <string name="pause">Bisset gaskkal</string>
+    <string name="restart">Čuojat álggu rájes</string>
+    <string name="position">Čuojaheami sadji</string>
+    <string name="transcribe">Litterere</string>
+    <string name="change">Vállje eará</string>
+    <string name="playback_failed">Ii sáhte čuojahit jiena.</string>
+    <string name="save">Vurke teavstta</string>
+    <string name="txt">Oktageardánis teaksta (.txt)</string>
+    <string name="srt">SubRip-vuolleteavsttat (.srt)</string>
+    <string name="vtt">WebVTT-vuolleteavsttat (.vtt)</string>
+    <string name="json">Oasit (.json)</string>
+    <string name="saved">Teaksta vurkejuvvui</string>
+    <string name="save_failed">Ii sáhttán vurket teavstta.</string>
 </resources>

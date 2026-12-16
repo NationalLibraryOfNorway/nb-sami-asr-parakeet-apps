@@ -10,11 +10,12 @@ struct Segment: Decodable, Equatable {
 
 enum Source {
     case microphone(LiveInput)
-    case file(URL)
+    case file(ReviewAudio)
 }
 
 enum Update {
     case opened(duration: Double?)
+    case review(ReviewAudio?)
     case progress(seconds: Double, segments: [Segment]?, volume: Float)
     case ended(error: RecordingError?, cancelled: Bool)
 }
@@ -79,15 +80,12 @@ enum Transcription {
     }
 
     private static func process(_ source: Source, speakers: Bool, send: (Update) -> Void) throws {
-        var scopedURL: URL?
-        defer { scopedURL?.stopAccessingSecurityScopedResource() }
         let live: Bool
         let read: () throws -> [Float]?
         let duration: Double?
         switch source {
-        case .file(let url):
-            if url.startAccessingSecurityScopedResource() { scopedURL = url }
-            let reader = try AudioFileReader(url: url)
+        case .file(let audio):
+            let reader = try AudioFileReader(url: audio.url)
             guard reader.duration > 0 else { throw RecordingError.fileEmpty }
             live = false
             duration = reader.duration
@@ -108,6 +106,9 @@ enum Transcription {
         guard !Thread.current.isCancelled else { return }
         let session = try Session(live: live, speakers: speakers)
         send(.opened(duration: duration))
+        // Writing replay audio happens off the tap and main thread. A full
+        // disk must not prevent the transcript from finishing.
+        var archive = live ? try? LiveArchive() : nil
         var sampleCount = 0
         var lastSent = Date.distantPast
         while !Thread.current.isCancelled {
@@ -115,6 +116,8 @@ enum Transcription {
             guard !Thread.current.isCancelled else { return }
             if buffer?.isEmpty == true { continue }
             let pcm = buffer ?? []
+            do { try archive?.append(pcm) }
+            catch { archive = nil }
             sampleCount += pcm.count
             let segments = try autoreleasepool { try session.feed(pcm, finish: buffer == nil) }
             if live || segments != nil || buffer == nil || Date().timeIntervalSince(lastSent) >= 0.15 {
@@ -124,6 +127,11 @@ enum Transcription {
                 send(.progress(seconds: Double(sampleCount) / 16_000, segments: segments, volume: volume))
             }
             if buffer == nil { break }
+        }
+        if live && !Thread.current.isCancelled {
+            let audio = archive?.audio
+            archive = nil // Flush and close the writer before opening the player.
+            send(.review(audio))
         }
     }
 }
