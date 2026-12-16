@@ -11,7 +11,7 @@
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <ImageView android:layout_width="40dp" android:layout_height="40dp"
                     android:layout_marginEnd="10dp" android:importantForAccessibility="no"
-                    android:src="@drawable/launcher" />
+                    android:src="@drawable/brand_mark" />
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

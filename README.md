@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" width="96" height="96" alt="The Sámi flag in an audio waveform">
+  <img src="assets/icon.svg" width="108" height="83" alt="A Northern Sámi speech waveform in the colors of the Sámi flag">
 </p>
 
 <h1 align="center">Sámi Scribe</h1>

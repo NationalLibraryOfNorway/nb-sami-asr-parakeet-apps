@@ -182,7 +182,6 @@ private struct Studio: View {
             Image("BrandMark")
                 .resizable()
                 .frame(width: 40, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             Text(verbatim: "Sámi Scribe")
                 .font(.system(.title, design: .rounded, weight: .bold))

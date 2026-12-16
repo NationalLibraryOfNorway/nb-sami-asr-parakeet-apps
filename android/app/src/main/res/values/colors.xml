@@ -1,5 +1,5 @@
 <resources>
-    <color name="logo_background">#071D31</color>
+    <color name="logo_background">#FFFFFF</color>
     <color name="ink">#132E32</color>
     <color name="muted">#556969</color>
     <color name="teal">#00695F</color>
