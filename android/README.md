@@ -4,7 +4,7 @@
 
 <h1 align="center">Sámi Scribe for Android</h1>
 
-The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.0/SamiScribe-0.3.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
+The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
@@ -26,7 +26,7 @@ this release. Future updates signed with the same release key can install in pla
 With one test device connected by USB, you can also run this from the download folder.
 
 ```sh
-adb install -r SamiScribe-0.3.0-Android.apk
+adb install -r SamiScribe-0.3.1-Android.apk
 ```
 
 * Tap the [globe at the top right](../assets/screenshots/android-language.png)

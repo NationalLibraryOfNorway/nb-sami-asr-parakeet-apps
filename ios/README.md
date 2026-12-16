@@ -14,17 +14,17 @@ The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849
 
 ## Install the release on your iPhone
 
-1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.0/SamiScribe-0.3.0-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
+1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
 2. Connect your iPhone, sign in with your Apple Account in Xcode settings and select the **SamiScribe** target. In **Signing & Capabilities**, enable automatic signing, choose your team and enter a unique bundle identifier.
 3. Select your phone as the destination and press **Command-R**. Follow Xcode’s pairing and Developer Mode prompts if shown.
 
 You can use a free **Personal Team** on your own device. [Apple’s free provisioning profiles expire after seven days](https://developer.apple.com/support/compare-memberships/). Run the project from Xcode again to reinstall. Distribution to other users through TestFlight requires an Apple Developer Program team.
 
-To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.0/SamiScribe-0.3.0-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
+To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
 
 ## Prebuilt device package for signing
 
-Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.0/SamiScribe-0.3.0-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
+Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
 
 ## Build from source for an iPhone
 

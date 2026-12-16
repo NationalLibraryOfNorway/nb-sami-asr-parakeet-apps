@@ -13,7 +13,7 @@ transcripts, build products or model weights.
    Keep the model notices in the packages. The two GGUF hashes are pinned in
    `scripts/setup.py`.
 3. Create a GitHub **draft** release with the matching tag, for example
-   `gh release create v0.3.0 --draft --target main --title "Sámi Scribe 0.3.0" --notes "Packaging in progress"`.
+   `gh release create v0.3.1 --draft --target main --title "Sámi Scribe 0.3.1" --notes "Packaging in progress"`.
    Record the exact commit for the release before publication.
 
 ## Windows and Ubuntu
@@ -22,8 +22,10 @@ From **Actions → Package Windows and Linux → Run workflow**, select `main`
 and enter the draft tag. The default matrix builds natively on Windows and
 Ubuntu 24.04 for x64 and ARM64. Use a single runner to retry a failed package.
 The workflow builds each executable with the locked Rust dependencies, runs
-tests, prepares both models and packages either a ZIP or a DEB. It extracts the
-package and transcribes two public [NbAiLab recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main)
+tests, prepares both models and packages either a ZIP or a DEB.
+The packaging script checks the embedded interface logo and Windows or
+Linux icon against the files in `assets`. It extracts each package, checks the
+installed DEB icon on Linux and transcribes two public [NbAiLab recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main)
 in file and live replay modes before attaching it to the draft.
 
 A blank tag runs checks without attaching files. The temporary Actions artifacts
@@ -39,7 +41,7 @@ tag to attach verified downloads automatically. Leave the tag empty to get
 one-day `portable-X64` and `portable-ARM64` Actions artifacts for manual review.
 
 ```sh
-gh workflow run portable-linux.yml --ref main -f tag=v0.3.0
+gh workflow run portable-linux.yml --ref main -f tag=v0.3.1
 ```
 
 For a local build, use a clean checkout on a native Linux x64 or ARM64 host
