@@ -1,10 +1,20 @@
-# Sámi Scribe for Android
+<p align="center">
+  <img src="../assets/icon.png" width="96" height="96" alt="The Sámi flag in an audio waveform">
+</p>
+
+<h1 align="center">Sámi Scribe for Android</h1>
 
 The offline debug APK supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
 and updates. Use a recent device with at least 4 GB of RAM for testing.
+
+<p align="center">
+  <a href="../assets/screenshots/android.png">
+    <img src="../assets/screenshots/android.png" width="270" alt="Sámi Scribe on Android showing a Northern Sámi transcript with timestamps and two speakers">
+  </a>
+</p>
 
 ## Try it
 

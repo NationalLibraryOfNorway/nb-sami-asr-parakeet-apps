@@ -1,6 +1,16 @@
-# Sámi Scribe for iPhone
+<p align="center">
+  <img src="../assets/icon.png" width="96" height="96" alt="The Sámi flag in an audio waveform">
+</p>
+
+<h1 align="center">Sámi Scribe for iPhone</h1>
 
 The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849 MB of model data and needs no server. It targets iOS 17 or later. Performance and memory limits vary by device, especially with speaker labels enabled.
+
+<p align="center">
+  <a href="../assets/screenshots/iphone.png">
+    <img src="../assets/screenshots/iphone.png" width="285" alt="Sámi Scribe on iPhone showing a Northern Sámi transcript with time ranges and two speakers">
+  </a>
+</p>
 
 ## Run on an iPhone
 
