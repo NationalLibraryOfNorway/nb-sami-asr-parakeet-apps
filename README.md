@@ -2,6 +2,18 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a system webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
+## Screenshots
+
+All three apps transcribed the same clip made from [NbAiLab’s two public Northern Sámi recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). The timestamps and speaker labels show the change to **Speaker 2** at **00:11**.
+
+[![Sámi Scribe on macOS with the live microphone controls beside a completed two-speaker transcript](assets/screenshots/desktop.png)](assets/screenshots/desktop.png)
+
+| Android | iPhone |
+|:---:|:---:|
+| <a href="assets/screenshots/android.png"><img src="assets/screenshots/android.png" width="270" alt="Android app showing the Record and Import audio controls and a timestamped Northern Sámi transcript"></a> | <a href="assets/screenshots/iphone.png"><img src="assets/screenshots/iphone.png" width="285" alt="iPhone app showing the timestamp and speaker switches and the time range of each speech segment"></a> |
+
+## Platforms
+
 | Platform | How to try it | Verification during development |
 |---|---|---|
 | macOS | Open `dist/macos/Sámi Scribe.app` after packaging | Universal ARM64 and x86-64 binary. Tested both slices on Apple Silicon with macOS 15.7.3, the Intel slice under Rosetta. |
@@ -9,7 +21,7 @@ Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs
 | Android 9+ | [Build and install the APK](android/README.md) | ARM64 and x86-64 APK. File import, controls and live replay checked on an ARM64 emulator. |
 | iOS 17+ | [Build and sign in Xcode](ios/README.md) | Unsigned iPhone build and simulator build. File import and live replay checked in the iPhone 16 Simulator. |
 
-The repository contains source, dependency pins and build tools. Model files, recordings, transcripts, signing keys and application bundles stay outside Git.
+The repository contains source, dependency pins and build tools. Model files, recordings, transcript exports, signing keys and application bundles stay outside Git.
 
 ## Use the apps
 
