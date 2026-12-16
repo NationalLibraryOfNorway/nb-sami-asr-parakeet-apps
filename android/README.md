@@ -4,7 +4,7 @@
 
 <h1 align="center">Sámi Scribe for Android</h1>
 
-The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.2.0/SamiScribe-0.2.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
+The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.0/SamiScribe-0.3.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
@@ -26,7 +26,7 @@ this release. Future updates signed with the same release key can install in pla
 With one test device connected by USB, you can also run this from the download folder.
 
 ```sh
-adb install -r SamiScribe-0.2.0-Android.apk
+adb install -r SamiScribe-0.3.0-Android.apk
 ```
 
 * Tap the [globe at the top right](../assets/screenshots/android-language.png)
@@ -38,16 +38,31 @@ adb install -r SamiScribe-0.2.0-Android.apk
   and reset for each recording. You can show or hide labels on an analyzed
   transcript. Enabling this after a run without speaker analysis applies to
   your next recording.
-* Tap **Import audio** and choose a file from the Android document picker. The
-  phone's media codecs determine format support. Try PCM WAV, MP3 or AAC in M4A.
+* Tap **Import audio** and choose a file from the Android document picker.
+  Use the [preview controls](../assets/screenshots/android-preview.png) to play or seek.
+  Tap **Choose another** to change files or **Transcribe** to begin.
+  The phone’s media codecs determine format support. Try PCM WAV, MP3 or
+  AAC in M4A.
 * Tap **Record** and wait for **Listening**. Interim text appears in italics.
   Keep the app in the foreground. **Stop recording** or leaving the app ends
   microphone access and processes remaining audio. On slower hardware the app
   combines pending audio blocks and can lag. If the 30-second queue fills,
   capture stops and reports an error instead of silently omitting samples.
-* **Timestamps** shows segment start times. **Copy** and **Share** use the
-  currently displayed text. Save it before starting a new session or leaving
-  the app. No permanent history or audio recording is stored.
+* **Timestamps** are on by default. Once transcription finishes, tap a timed
+  segment to start playback there. The highlight follows the audio through
+  the next segments. Use the bottom player to pause, resume, seek or play
+  from the beginning. Hiding timestamps disables segment navigation.
+* Tap the [download icon](../assets/screenshots/android-export.png) above the
+  transcript to save a text file, SRT or WebVTT subtitles, or JSON segments
+  using the Android document picker.
+  This works after a file or live session. Plain text, **Copy** and **Share**
+  follow both display switches. Subtitles and JSON always include timing.
+  Turn **Speakers** off to omit speaker labels and IDs from all formats.
+* Save the transcript before replacing it or closing the app. Imported files
+  stay with their provider. For microphone replay the app uses a private
+  temporary audio file with its name removed before any samples are written.
+  Android frees the audio when the session is replaced or the app closes.
+  If storage runs out, transcription can continue without replay.
 * Tap the **info** button beside the globe for model credits and licenses.
 
 ## Build from source
@@ -79,7 +94,8 @@ a different key cannot update the supplied test APK in place.
 
 This optional instrumentation test runs a local speech file through Android
 decoding, the streaming Rust engine and Nemotron. It checks interim results,
-nonempty final text, segment times and speaker labels. Use an audible clip of
+nonempty final text, segment times, speaker labels, replay duration, subtitle
+syntax, JSON output and highlight boundaries. Use an audible clip of
 at least 10 seconds. The fixture is included only in the test APK.
 
 From this directory with one unlocked emulator or test phone attached, run

@@ -13,7 +13,7 @@ transcripts, build products or model weights.
    Keep the model notices in the packages. The two GGUF hashes are pinned in
    `scripts/setup.py`.
 3. Create a GitHub **draft** release with the matching tag, for example
-   `gh release create v0.2.0 --draft --target main --title "Sámi Scribe 0.2.0" --notes "Packaging in progress"`.
+   `gh release create v0.3.0 --draft --target main --title "Sámi Scribe 0.3.0" --notes "Packaging in progress"`.
    Record the exact commit for the release before publication.
 
 ## Windows and Ubuntu
@@ -39,7 +39,7 @@ tag to attach verified downloads automatically. Leave the tag empty to get
 one-day `portable-X64` and `portable-ARM64` Actions artifacts for manual review.
 
 ```sh
-gh workflow run portable-linux.yml --ref main -f tag=v0.2.0
+gh workflow run portable-linux.yml --ref main -f tag=v0.3.0
 ```
 
 For a local build, use a clean checkout on a native Linux x64 or ARM64 host
