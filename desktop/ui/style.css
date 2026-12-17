@@ -160,3 +160,24 @@ header .locale{height:36px;width:185px;flex-shrink:0;color:var(--teal)}
 @media(max-height:650px){
   #choose.selected .uploadIcon{height:38px;width:38px;margin-bottom:1px}
 }
+#rate{background:white;border:1px solid var(--edge);font-size:13px;border-radius:8px;padding:5px 3px;color:var(--teal);font-variant-numeric:tabular-nums}
+#findBar{display:flex;align-items:center;gap:4px;padding:10px 18px;border-bottom:1px solid var(--edge);background:#f8faf9}
+#findBar button{padding:5px 9px;font-size:17px}
+#findBar small{color:var(--muted);padding:0 6px}
+#query{min-width:40px;flex:1;background:white;border:1px solid #a2beba;border-radius:8px;padding:7px 10px;font-size:14px;cursor:text}
+mark{background:#ffefb6;color:inherit;border-radius:3px}
+mark.chosen{background:#ffbd75;color:#432209;outline:1px solid #db9037}
+#guide{width:505px}
+#guideBody{max-height:58vh;overflow:auto;margin-block:15px;user-select:text;-webkit-user-select:text}
+#guideBody p:first-child{margin-top:0}
+#guideBody h3{margin:16px 0 7px;font-size:14px;color:var(--teal)}
+#guideBody h3:first-child{margin-top:0}
+.shortcut{display:flex;gap:20px;align-items:center;justify-content:space-between;font-size:14px;padding-block:6px;border-bottom:1px solid var(--edge)}
+kbd{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:1px}
+#replace{color:#aa3e34}
+#confirm form{flex-wrap:wrap}
+#guideLink{color:var(--teal);margin-right:auto}
+#credits h2 small{font-size:13px;color:var(--muted);font-weight:450;margin-left:10px}
+@media(max-width:900px){#player{gap:6px}#rate{font-size:12px;width:62px}#restart{padding:5px}#togglePlay{padding-inline:7px}}
+@media(max-width:740px){main{grid-template-columns: minmax(210px,32%) 1fr;padding:10px;gap:10px}.toolbar{flex-wrap:wrap;height:auto;min-height:60px;padding:8px}.toolbar h2{font-size:15px}#player{flex-wrap:wrap}.privacy,.language,.divider{display:none}header{padding-inline:12px}#text{padding:8px}#player time{font-size:11px}}
+@media(max-width:560px){main{display:flex;flex-direction:column;overflow:auto}aside{overflow:visible}.paper{min-height:410px}header h1{font-size:16px}header .locale{width:135px}}

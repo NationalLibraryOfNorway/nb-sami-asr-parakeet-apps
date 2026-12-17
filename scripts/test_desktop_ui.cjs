@@ -9,7 +9,8 @@ const html = read("desktop/ui/index.html")
   .replace("/*CATALOG*/", read("desktop/ui/locales.json"))
   .replace("<!--APP_ICON-->", read("assets/icon.svg"))
   .replace("/*CSS*/", read("desktop/ui/style.css"))
-  .replace("/*JS*/", read("desktop/ui/app.js"));
+  .replace("/*JS*/", read("desktop/ui/app.js"))
+  .replace("/*COMMANDS*/", ()=>read("desktop/ui/commands.js"));
 
 async function check(browser,width,height){
   const page = await browser.newPage({viewport:{width,height}});
@@ -44,6 +45,7 @@ async function check(browser,width,height){
   await event({event:"file",source:1,name:"Davvisámegiella.wav",size:786432});
   assert.equal(await page.isVisible("#change"),true);
   assert.equal(await page.isEnabled("#seek"),true);
+  assert.equal(await page.locator("#exportAudio").evaluate(b=>b.hidden),true);
   await snapshot("preview");
   await click("#change");
   assert.equal((await last()).cmd,"choose");
@@ -147,6 +149,10 @@ async function check(browser,width,height){
   await click("#start");
   await event({event:"done",source:3});
   await clock(12.3,true,3);
+  await click("#export");
+  await snapshot("live-export");
+  await click("#exportAudio");
+  assert.deepEqual(await last(),{cmd:"saveRecording"});
   assert.deepEqual(await active(),[result.segments[2].text]);
   for(const f of ["txt","srt","vtt","json"])assert.ok((await save(f)).includes(result.segments[2].text));
   await click("#clear");
@@ -181,10 +187,181 @@ async function check(browser,width,height){
   await page.close();
   console.log("Passed desktop preview, continuous playback, replacement, live and file exports",width,height);
 }
+// Test the same menu model that the three native menu implementations consume.
+async function commands(browser, platform){
+  const page=await browser.newPage({viewport:{width:815,height:590}});
+  const errors=[];
+  page.setDefaultTimeout(4000);
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.evaluate(()=>{
+    window.sent=[];
+    window.ipc={postMessage:s=>window.sent.push(JSON.parse(s))};
+  });
+  await page.setContent(html);
+  const event=data=>page.evaluate(m=>window.receive(m),data);
+  const command=id=>event({event:"command",id});
+  const readMenus=()=>page.evaluate(()=>sent.filter(x=>x.cmd==="menus").at(-1).items);
+  const last=()=>page.evaluate(()=>sent.filter(x=>x.cmd!=="menus").at(-1));
+  const click=sel=>page.locator(sel).click();
+  const press=key=>page.keyboard.press(key);
+  const primary=platform==="macos"?"Meta":"Control";
+  const prefs={speed:1.25,device:"External",format:"srt",skip:15,speakers:true,follow:false,remember:true,timestamps:true};
+  const prefEvent={event:"preferences",language:"en",prefs,platform,recent:["/Library/á & č.wav"],version:"0.4.0"};
+  const result={event:"text",segments:[
+    {start:1,end:3,text:"Máŋga sáni & <b> GO",speaker:1},
+    {start:4,end:7,text:"gO Sáni.",speaker:2}
+  ]};
+  await event({event:"devices",names:["Built-in","External"]});
+  await event(prefEvent);
+  assert.equal(await page.inputValue("#device"),"External");
+  assert.equal(await page.inputValue("#rate"),"1.25");
+  const groups=await readMenus();
+  assert.equal(groups[0].id,platform==="macos"?"appMenu":"fileMenu");
+  assert.ok(groups[0].children.some(i=>i.id==="quit"));
+  assert.equal(await page.evaluate(()=>flatten(tree()).find(i=>i.id==="save").disabled),true);
+  await command("recent-0");
+  assert.deepEqual(await last(),{cmd:"recent",index:0});
+  await event({event:"file",source:1,name:"á & č.wav",size:50});
+  await command("transcribe");
+  assert.equal((await last()).speakers,true);
+  await event(result);
+  await event({event:"done"});
+  await press(primary+"+f");
+  await page.locator("#query").fill("sa\u0301ni");
+  assert.equal(await page.locator("mark").count(),2);
+  assert.equal(await page.locator("#text p b").count(),0);
+  await press("Enter");
+  assert.equal(await page.textContent("#matches"),"2 / 2");
+  await press("Shift+Enter");
+  assert.equal(await page.textContent("#matches"),"1 / 2");
+  await page.locator("#query").fill("<b>");
+  assert.equal(await page.textContent("#matches"),"1 / 1");
+  await page.locator("#query").fill("[.*");
+  assert.equal(await page.textContent("#matches"),"No matches");
+  await press("Escape");
+  assert.equal(await page.isVisible("#findBar"),false);
+  await command("speed-5");
+  assert.deepEqual(await last(),{cmd:"speed",speed:2});
+  await event({event:"playback",playing:true,position:1.1,duration:20,source:1});
+  await command("next");
+  assert.deepEqual(await last(),{cmd:"play",from:4});
+  await command("ahead");
+  assert.equal((await last()).seconds,16.1);
+  await command("back");
+  assert.equal((await last()).seconds,0);
+  await command("labels");
+  await command("save");
+  assert.equal((await last()).format,"srt");
+  assert.ok(!(await last()).text.includes("Speaker"));
+  await event({event:"saveResult",status:"cancel"});
+  await command("close");
+  await click("#protect");
+  await page.waitForFunction(()=>saving!==null);
+  await event({event:"saveResult",status:"error"});
+  assert.equal(await page.locator("#text>div").count(),2);
+  await command("quit");
+  await click('#confirm [value="cancel"]');
+  await page.waitForFunction(()=>!document.querySelector("dialog[open]"));
+  assert.equal(await page.locator("#text>div").count(),2);
+  await command("new");
+  await click("#replace");
+  await page.waitForFunction(()=>!segments.length);
+  await command("record");
+  assert.equal((await last()).live,true);
+  await event(result);
+  await command("quit");
+  await click("#replace");
+  await page.waitForFunction(()=>stopping);
+  await event({event:"done",source:3});
+  await click("#protect");
+  await page.waitForFunction(()=>saving!==null);
+  assert.equal((await last()).format,"srt");
+  await event({event:"saveResult",status:"saved"});
+  assert.equal((await last()).cmd,"saveRecording");
+  await event({event:"saveResult",status:"cancel"});
+  await command("again");
+  await click("#replace");
+  await page.waitForFunction(()=>busy);
+  assert.equal((await last()).repeat,true);
+  assert.equal((await last()).live,false);
+  await event(result);
+  await event({event:"done"});
+  await command("quit");
+  await click("#protect");
+  await page.waitForFunction(()=>saving!==null);
+  await event({event:"saveResult",status:"saved"});
+  await event({event:"saveResult",status:"saved"});
+  assert.deepEqual(await last(),{cmd:"finishClose",quit:true});
+  for(const language of ["se","nb","nn","en"]){
+    await event({...prefEvent,language});
+    for(const id of ["shortcuts","help","accuracy","supported"]){
+      await command(id);
+      assert.equal(await page.isVisible("#guide"),true);
+      assert.ok((await page.textContent("#guideBody")).length>15);
+      await click("#guide button.primary");
+    }
+  }
+  // An audio-only recording (silence or unrecognized speech) must remain exportable.
+  await command("record");
+  await event({event:"done",source:4});
+  await click("#export");
+  assert.equal(await page.isDisabled('[data-format="srt"]'),true);
+  await click("#exportAudio");
+  assert.deepEqual(await last(),{cmd:"saveRecording"});
+  await event({event:"saveResult",status:"cancel"});
+  await command("quit");
+  await click("#protect");
+  await page.waitForFunction(()=>saving!==null);
+  assert.deepEqual(await last(),{cmd:"saveRecording"});
+  await event({event:"saveResult",status:"saved"});
+  assert.deepEqual(await last(),{cmd:"finishClose",quit:true});
+  // Reject malformed IPC fields even if the page itself can use the menu.
+  // One non-string shortcut can prevent the entire native bar from loading.
+  const checkMenu=items=>{
+    for(const entry of items){
+      if(!Object.keys(entry).length)continue; // separator
+      assert.equal(typeof entry.id,"string");
+      assert.equal(typeof entry.text,"string",entry.id);
+      assert.equal(typeof entry.disabled,"boolean",entry.id);
+      if(entry.checked!==undefined)assert.equal(typeof entry.checked,"boolean",entry.id);
+      if(entry.shortcut!=null)assert.equal(typeof entry.shortcut,"string",entry.id);
+      if(entry.children)checkMenu(entry.children);
+    }
+  };
+  for(const items of await page.evaluate(()=>sent.filter(x=>x.cmd==="menus").map(x=>x.items)))checkMenu(items);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log("Passed menu, search, recording and save safeguards",platform);
+}
+async function preferencesWindow(browser){
+  const page=await browser.newPage({viewport:{width:530,height:435}});
+  await page.evaluate(()=>{
+    window.sent=[];
+    window.ipc={postMessage:s=>window.sent.push(JSON.parse(s))};
+  });
+  await page.setContent(read("desktop/ui/settings.html").replace("/*CATALOG*/",read("desktop/ui/locales.json")));
+  for(const language of ["se","nb","nn","en"]){
+    await page.evaluate(language=>initialize({language,prefs:{speed:1.25,device:"External",format:"srt",skip:15,speakers:true,follow:false,remember:true,timestamps:true},hasRecent:true,devices:["External"]}),language);
+    for(const tab of ["transcription","playback","general"]){
+      await page.click('[data-tab="'+tab+'"]');
+      const width=await page.evaluate(()=>document.body.scrollWidth);
+      assert.ok(width<=530);
+      if(process.env.SAMI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.SAMI_SCREENSHOTS,"prefs-"+language+"-"+tab+".png")});
+    }
+    await page.selectOption("#format","vtt");
+    const out=await page.evaluate(()=>sent.at(-1));
+    assert.deepEqual([out.cmd,out.language,out.prefs.format,out.prefs.skip],["applySettings",language,"vtt",15]);
+  }
+  await page.close();
+  console.log("Passed four-language Settings window");
+}
+
 (async()=>{
   const browser=await chromium.launch();
   try{
     await check(browser,1110,740);
     await check(browser,815,590);
+    await preferencesWindow(browser);
+    for(const platform of ["macos","windows","linux"])await commands(browser,platform);
   } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

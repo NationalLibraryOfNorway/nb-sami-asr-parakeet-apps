@@ -65,7 +65,7 @@ def macos(universal):
         plistlib.dump(dict(
             CFBundleName=APP, CFBundleDisplayName=APP, CFBundleExecutable=binary.name,
             CFBundleIdentifier="no.nb.samiscribe.desktop", CFBundlePackageType="APPL",
-            CFBundleShortVersionString="0.3.1", CFBundleVersion="5", CFBundleIconFile="Scribe",
+            CFBundleShortVersionString="0.4.0", CFBundleVersion="6", CFBundleIconFile="Scribe",
             LSMinimumSystemVersion="12.0", NSHighResolutionCapable=True,
             NSMicrophoneUsageDescription="Transcribe Northern Sámi speech on this Mac while recording.",
         ), file)

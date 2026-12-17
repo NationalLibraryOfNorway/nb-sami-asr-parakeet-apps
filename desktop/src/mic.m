@@ -16,3 +16,24 @@ int request_microphone(void) {
         return granted;
     }
 }
+
+// The application menu and the Dock's Quit action must pass through the same
+// unsaved-work checks. Tao installs its own delegate at launch. Add only the
+// optional method it leaves unimplemented, retaining the rest of that delegate.
+#import <AppKit/AppKit.h>
+#import <objc/runtime.h>
+static void (*requestQuit)(void);
+static NSApplicationTerminateReply scribeShouldTerminate(id self, SEL selector, NSApplication *sender) {
+    (void)self; (void)selector; (void)sender;
+    requestQuit();
+    return NSTerminateCancel;
+}
+
+void guard_dock_quit(void (*callback)(void)) {
+    requestQuit = callback;
+    id delegate = NSApp.delegate;
+    if (delegate) {
+        class_addMethod(object_getClass(delegate), @selector(applicationShouldTerminate:),
+                        (IMP)scribeShouldTerminate, "Q@:@");
+    }
+}

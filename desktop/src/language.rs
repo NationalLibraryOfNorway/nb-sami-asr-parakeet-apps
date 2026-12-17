@@ -1,5 +1,5 @@
 // WebView data URLs do not provide persistent origin storage on all platforms.
-// Keep just the interface language in the user's native configuration directory.
+// Keep the existing interface language file in the user's native configuration directory.
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

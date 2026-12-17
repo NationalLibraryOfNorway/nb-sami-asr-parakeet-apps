@@ -1,5 +1,8 @@
 //! Local playback. A single worker owns the decoder and output device. The
 //! device callback consumes bounded PCM and never opens a file or calls the UI.
+mod stretch;
+mod wav;
+
 use crate::audio::Reader;
 use anyhow::{bail, ensure, Context, Result};
 use cpal::{
@@ -11,10 +14,14 @@ use std::{
     collections::VecDeque,
     fmt,
     path::PathBuf,
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
+use stretch::Stretch;
 
 pub enum Source {
     File(PathBuf),
@@ -39,17 +46,59 @@ impl Source {
     }
 }
 
+/// Run a finalized recording through the file recognizer again. The original
+/// PCM stays available for playback, export and subsequent retries.
+pub fn transcribe_recording(
+    source: &Source,
+    session: &mut sami::Session,
+    stop: &AtomicBool,
+    mut emit: impl FnMut(crate::audio::Update),
+) -> Result<()> {
+    use crate::audio::Update;
+    let Source::Recording { rate, samples } = source else {
+        bail!("No microphone recording");
+    };
+    ensure!(
+        *rate > 0 && !samples.is_empty(),
+        "Empty microphone recording"
+    );
+    let duration = samples.len() as f64 / *rate as f64;
+    let mut pcm = Vec::with_capacity(*rate);
+    let mut consumed = 0;
+    for data in samples.chunks(*rate) {
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        pcm.clear();
+        pcm.extend(data.iter().map(|s| s.to_sample::<f32>()));
+        if let Some(text) = session.feed(&pcm, *rate, false)? {
+            emit(Update::Text(text));
+        }
+        consumed += data.len();
+        emit(Update::FileProgress(
+            consumed as f64 / *rate as f64,
+            Some(duration),
+        ));
+    }
+    if let Some(text) = session.feed(&[], *rate, true)? {
+        emit(Update::Text(text));
+    }
+    Ok(())
+}
+
 enum Command {
-    Load(u64, Option<Source>),
+    Load(u64, Option<Arc<Source>>),
     Play(Option<f64>),
     Pause,
     Seek(f64),
+    Speed(f64),
     Stop,
 }
 
 pub struct Player {
     commands: mpsc::Sender<Command>,
     id: u64,
+    recording: Option<Arc<Source>>,
 }
 
 impl Player {
@@ -85,13 +134,41 @@ impl Player {
                 }
             }
         });
-        Self { commands, id: 0 }
+        Self {
+            commands,
+            id: 0,
+            recording: None,
+        }
     }
 
     pub fn load(&mut self, source: Option<Source>) -> u64 {
         self.id += 1;
+        let source = source.map(Arc::new);
+        self.recording = source
+            .as_ref()
+            .filter(|s| matches!(s.as_ref(), Source::Recording { .. }))
+            .cloned();
         let _ = self.commands.send(Command::Load(self.id, source));
         self.id
+    }
+
+    pub fn recording(&self) -> Option<Arc<Source>> {
+        self.recording.clone()
+    }
+
+    pub fn export_recording(
+        &self,
+        path: PathBuf,
+        callback: impl FnOnce(Result<()>) + Send + 'static,
+    ) {
+        let source = self.recording();
+        thread::spawn(move || callback(wav::save(source.as_deref(), &path)));
+    }
+
+    pub fn set_speed(&self, speed: f64) {
+        if matches!(speed, 0.5 | 0.75 | 1.0 | 1.25 | 1.5 | 2.0) {
+            let _ = self.commands.send(Command::Speed(speed));
+        }
     }
 
     pub fn play(&self, from: Option<f64>) {
@@ -114,9 +191,10 @@ impl Player {
 #[derive(Default)]
 struct State {
     id: u64,
-    source: Option<Source>,
+    source: Option<Arc<Source>>,
     duration: Option<f64>,
     position: f64,
+    speed: Option<f64>,
     ended: bool,
     output: Option<Output>,
 }
@@ -124,6 +202,9 @@ struct State {
 impl State {
     fn update(&mut self, command: Option<Command>) -> Result<()> {
         if let Some(cmd) = command {
+            if matches!(cmd, Command::Speed(speed) if speed == self.speed.unwrap_or(1.0)) {
+                return Ok(());
+            }
             let playing = self.output.is_some();
             if let Some(output) = self.output.take() {
                 self.position = output.position();
@@ -133,6 +214,7 @@ impl State {
                     *self = Self {
                         id,
                         source,
+                        speed: self.speed,
                         ..Self::default()
                     };
                     if let Some(source) = &self.source {
@@ -143,6 +225,12 @@ impl State {
                 Command::Pause => return Ok(()),
                 Command::Stop => (0., false),
                 Command::Seek(seconds) => (seconds, playing),
+                Command::Speed(speed) => {
+                    // Rebuild the decoder at the audible position. This also
+                    // discards any prefetched samples at the old tempo.
+                    self.speed = Some(speed);
+                    (self.position, playing)
+                }
                 Command::Play(from) => (
                     from.unwrap_or(if self.ended { 0. } else { self.position }),
                     true,
@@ -152,7 +240,11 @@ impl State {
             self.ended = self.duration.is_some_and(|end| self.position >= end);
             if resume && !self.ended {
                 if let Some(source) = &self.source {
-                    self.output = Some(Output::start(source, self.position)?);
+                    self.output = Some(Output::start(
+                        source,
+                        self.position,
+                        self.speed.unwrap_or(1.0),
+                    )?);
                 }
             }
         }
@@ -162,6 +254,13 @@ impl State {
             if drained {
                 self.output = None;
                 self.ended = true;
+                // Rounding at two sample rates and the new tempo can leave
+                // a fraction of a millisecond either side of the known end.
+                if let Some(duration) = self.duration {
+                    if (duration - self.position).abs() < 0.001 {
+                        self.position = duration;
+                    }
+                }
                 self.duration = Some(self.position);
             }
         }
@@ -178,11 +277,13 @@ struct Output {
     cursor: usize,
     start: f64,
     rate: usize,
+    speed: f64,
+    stretch: Option<Stretch>,
     started: bool,
 }
 
 impl Output {
-    fn start(source: &Source, start: f64) -> Result<Self> {
+    fn start(source: &Source, start: f64, speed: f64) -> Result<Self> {
         let mut skip = start;
         let mut cursor = 0;
         let reader = match source {
@@ -197,8 +298,9 @@ impl Output {
                 }
                 Some(file)
             }
-            Source::Recording { rate, .. } => {
-                cursor = (start * *rate as f64).round() as usize;
+            Source::Recording { rate, samples } => {
+                ensure!((8000..=384000).contains(rate), "Unsupported sample rate");
+                cursor = ((start * *rate as f64).round() as usize).min(samples.len());
                 None
             }
         };
@@ -264,12 +366,33 @@ impl Output {
             cursor,
             start,
             rate,
+            speed,
+            stretch: None,
             started: false,
         })
     }
 
     fn position(&self) -> f64 {
-        self.start + self.queue.lock().unwrap().audible as f64 / self.rate as f64
+        self.start + self.queue.lock().unwrap().audible as f64 * self.speed / self.rate as f64
+    }
+
+    fn append(&mut self, rate: usize, samples: &[f32], eof: bool) -> Result<()> {
+        // Stretch in the decoder thread before taking the output lock. The
+        // callback still receives plain PCM at its original sample rate.
+        let samples = if self.speed == 1.0 {
+            samples
+        } else {
+            let stretch = self
+                .stretch
+                .get_or_insert_with(|| Stretch::new(rate, self.speed));
+            ensure!(rate == stretch.rate, "Sample rate changed during playback");
+            stretch.process(samples, eof)
+        };
+        let mut q = self.queue.lock().unwrap();
+        q.rate = rate;
+        q.samples.extend(samples);
+        q.eof = eof;
+        Ok(())
     }
 
     fn pump(&mut self, source: &Source) -> Result<bool> {
@@ -289,26 +412,27 @@ impl Output {
             match source {
                 Source::File(_) => {
                     let Some((rate, samples)) = self.reader.as_mut().unwrap().next()? else {
-                        self.queue.lock().unwrap().eof = true;
+                        if let Some(stretch) = &self.stretch {
+                            self.append(stretch.rate, &[], true)?;
+                        } else {
+                            self.queue.lock().unwrap().eof = true;
+                        }
                         break;
                     };
                     ensure!((8000..=384000).contains(&rate), "Unsupported sample rate");
                     let discard = ((self.skip * rate as f64).round() as usize).min(samples.len());
                     self.skip -= discard as f64 / rate as f64;
-                    let mut q = self.queue.lock().unwrap();
-                    q.rate = rate;
-                    q.samples.extend(&samples[discard..]);
+                    if discard < samples.len() {
+                        self.append(rate, &samples[discard..], false)?;
+                    }
                 }
                 Source::Recording { rate, samples } => {
                     let end = (self.cursor + 4096).min(samples.len());
-                    let mut q = self.queue.lock().unwrap();
-                    q.rate = *rate;
-                    q.samples.extend(
-                        samples[self.cursor..end]
-                            .iter()
-                            .map(|s| s.to_sample::<f32>()),
-                    );
-                    q.eof = end == samples.len();
+                    let pcm: Vec<_> = samples[self.cursor..end]
+                        .iter()
+                        .map(|s| s.to_sample::<f32>())
+                        .collect();
+                    self.append(*rate, &pcm, end == samples.len())?;
                     self.cursor = end;
                 }
             }
@@ -409,14 +533,78 @@ mod tests {
             (offset * hz as f64).round() as i16
         );
         let mut state = State::default();
-        state.update(Some(Command::Load(1, Some(Source::File(wav.0.clone())))))?;
+        state.update(Some(Command::Speed(0.75)))?;
+        state.update(Some(Command::Load(
+            1,
+            Some(Arc::new(Source::File(wav.0.clone()))),
+        )))?;
+        assert_eq!(state.speed, Some(0.75));
         state.update(Some(Command::Seek(0.73)))?;
+        state.update(Some(Command::Speed(1.5)))?;
         assert_eq!(state.position, 0.73);
         assert!(state.output.is_none());
         state.update(Some(Command::Load(2, None)))?;
         assert_eq!(state.position, 0.);
         assert_eq!(state.duration, None);
         assert!(state.source.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn wav_export_keeps_original_samples_during_session_change() -> Result<()> {
+        let wav = Wav::new("export", |_| 0)?;
+        let samples: Vec<_> = (i16::MIN..=i16::MAX).collect();
+        let mut player = Player::new(|_| {});
+        player.load(Some(Source::Recording {
+            rate: 44_100,
+            samples: samples.clone(),
+        }));
+        player.set_speed(2.);
+        player.seek(0.5);
+        let (tx, rx) = mpsc::channel();
+        player.export_recording(wav.0.clone(), move |result| tx.send(result).unwrap());
+        player.load(None);
+        assert!(player.recording().is_none());
+        rx.recv_timeout(Duration::from_secs(8))??;
+        let mut reader = Reader::open(&wav.0)?;
+        let mut actual = Vec::new();
+        while let Some((rate, mono)) = reader.next()? {
+            assert_eq!(rate, 44_100);
+            actual.extend(mono.into_iter().map(|value| value.to_sample::<i16>()));
+        }
+        assert_eq!(actual, samples);
+        // A missing recording must report failure and leave the export intact.
+        let (tx, rx) = mpsc::channel();
+        player.export_recording(wav.0.clone(), move |result| tx.send(result).unwrap());
+        assert!(rx.recv_timeout(Duration::from_secs(8))?.is_err());
+        assert_eq!(fs::metadata(&wav.0)?.len(), (44 + 2 * samples.len()) as u64);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "set SAMI_TEST_AUDIO and prepare both models first"]
+    fn transcribe_again_with_speakers() -> Result<()> {
+        use crate::audio::Update;
+        let path = std::env::var_os("SAMI_TEST_AUDIO").context("Set SAMI_TEST_AUDIO")?;
+        let mut reader = Reader::open(&PathBuf::from(path))?;
+        let mut samples = Vec::new();
+        let mut rate = 0;
+        while let Some((hz, pcm)) = reader.next()? {
+            samples.extend(pcm.iter().map(|s| s.to_sample::<i16>()));
+            rate = hz;
+        }
+        let recording = Source::Recording { rate, samples };
+        let mut session = crate::engine(true, false)?;
+        let mut result = None;
+        transcribe_recording(&recording, &mut session, &AtomicBool::new(false), |event| {
+            if let Update::Text(t) = event {
+                result = Some(t);
+            }
+        })?;
+        let segments = result.unwrap().segments;
+        assert!(segments.iter().any(|s| s.speaker == 1));
+        assert!(segments.iter().any(|s| s.speaker == 2));
+        assert!(segments.iter().all(|s| !s.partial && s.start <= s.end));
         Ok(())
     }
 
@@ -475,6 +663,7 @@ mod tests {
         ] {
             let id = player.load(Some(source));
             wait(id, |ev| ev["duration"] == 1.)?;
+            player.set_speed(0.5);
             player.play(Some(0.2));
             wait(id, |ev| {
                 ev["playing"] == true && ev["position"].as_f64().unwrap() >= 0.3
@@ -485,6 +674,7 @@ mod tests {
             player.play(None);
             let resumed = wait(id, |ev| ev["playing"] == true)?;
             assert_eq!(paused["position"], resumed["position"]);
+            player.set_speed(2.);
             player.seek(0.75);
             wait(id, |ev| ev["playing"] == true && ev["position"] == 0.75)?;
             let end = wait(id, |ev| ev["ended"] == true)?;

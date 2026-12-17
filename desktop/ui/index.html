@@ -95,7 +95,16 @@
       <h2 data-i18n="transcript"></h2><span class="spacer"></span>
       <button id="copyText" disabled><svg><use href="#copy"/></svg><span data-i18n="copy"></span></button>
       <button id="export" disabled aria-expanded="false"><svg><use href="#down"/></svg><span data-i18n="export"></span><svg><use href="#chevron"/></svg></button>
-      <div id="menu" hidden><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="vtt">WebVTT (.vtt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button></div>
+      <div id="menu" hidden><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="vtt">WebVTT (.vtt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button>
+        <button id="exportAudio" data-format="wav" hidden><span data-i18n="recordingName"></span> (.wav)</button>
+      </div>
+    </div>
+    <div id="findBar" hidden role="search">
+      <input type="search" id="query" data-aria="find" autocomplete="off" spellcheck="false">
+      <small id="matches" aria-live="polite"></small>
+      <button id="prevMatch" data-aria="prevMatch" data-title="prevMatch">↑</button>
+      <button id="nextMatch" data-aria="nextMatch" data-title="nextMatch">↓</button>
+      <button id="dismissSearch" data-aria="dismiss" data-title="dismiss">×</button>
     </div>
     <div id="player" hidden>
       <button id="togglePlay" data-title="play"><svg aria-hidden="true"><use href="#playIcon"/></svg><span data-i18n="play"></span></button>
@@ -103,6 +112,7 @@
       <time id="elapsed">00:00</time>
       <input id="seek" type="range" min="0" max="1" step="0.01" value="0" disabled data-aria="position">
       <time id="duration">--:--</time>
+      <select id="rate" data-title="speed" data-aria="speed"></select>
     </div>
     <div id="error" hidden role="alert"><span id="errorMessage"></span><details id="diagnostic"><summary data-i18n="details"></summary><div id="detail"></div></details></div>
     <div id="empty">
@@ -121,9 +131,13 @@
   </section>
 </main>
 <dialog id="credits"><h2 data-i18n="about"></h2><p data-i18n="aboutBody"></p><pre id="notice" lang="en"></pre><form method="dialog"><button class="primary" data-i18n="done"></button></form></dialog>
-<dialog id="confirm"><h2 id="confirmtitle"></h2><p data-i18n="discard"></p><form method="dialog"><button value="cancel" data-i18n="cancel"></button><button id="replace" class="primary" value="ok"></button></form></dialog>
+<dialog id="confirm"><h2 id="confirmtitle"></h2><p data-i18n="discard"></p><form method="dialog"><button value="cancel" data-i18n="cancel"></button><button id="replace" value="ok"></button><button id="protect" class="primary" value="save" data-i18n="saveNow"></button></form></dialog>
+<dialog id="guide"><h2 id="guideTitle"></h2><div id="guideBody"></div>
+  <form method="dialog"><button type="button" id="guideLink" hidden></button><button class="primary" data-i18n="done"></button></form>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <div id="drag" hidden data-i18n="dropFile"></div>
 <script>const catalog = /*CATALOG*/;</script>
 <script>/*JS*/</script>
+<script>/*COMMANDS*/</script>
 </body></html>

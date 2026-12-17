@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const send = (cmd,extra={}) => window.ipc.postMessage(JSON.stringify({cmd,...extra}));
 let live=true, busy=false, file=null, segments=[], started=0, stopping=false;
-let usedSpeakers=false, notifyTimeout, lastRender=-1;
+let repeating=false, usedSpeakers=false, notifyTimeout, lastRender=-1;
 let language=document.documentElement.lang;
 function t(key, values={}){
   const text=catalog[language][key] ?? catalog.en[key] ?? "";
@@ -60,6 +60,7 @@ function updatePlayer(){
   $("togglePlay").querySelector("span").textContent=t(key);
   const duration=playback?.duration;
   $("duration").textContent=duration>0?playerClock(duration):"--:--";
+  if(!busy&&recording()&&duration>0)$("timer").textContent=clock(duration);
   $("seek").disabled=!(duration>0);
   $("seek").max=duration || 1;
   if(!scrubbing){
@@ -91,7 +92,7 @@ function highlight(pos){
   row.classList.add("current");
   row.setAttribute("aria-current","true");
   const target=row.getBoundingClientRect(), view=area.getBoundingClientRect();
-  if(target.top<view.top || target.bottom>view.bottom)
+  if(follow && $("findBar").hidden && (target.top<view.top || target.bottom>view.bottom))
     row.scrollIntoView({block:"center",behavior:"instant"});
 }
 function listen(from){
@@ -126,12 +127,12 @@ function makeJump(row,s){
 }
 function controls(){
   updatePlayer();
-  $("recorder").hidden=!live;
-  $("choose").hidden=live;
-  $("live").setAttribute("aria-pressed",String(live));
-  $("import").setAttribute("aria-pressed",String(!live));
+  $("recorder").hidden=!live&&!repeating;
+  $("choose").hidden=live||repeating;
+  $("live").setAttribute("aria-pressed",String(live||repeating));
+  $("import").setAttribute("aria-pressed",String(!live&&!repeating));
   for (const id of ["live","import","choose","device","speakers"]) $(id).disabled=busy;
-  $("start").disabled=stopping || (!live&&!file);
+  $("start").disabled=stopping || (!live&&!file&&!busy);
   $("start").classList.toggle("stop",busy);
   const title=stopping ? "finishing" : busy ? (live ? "stop":"cancel") : (live ? "start":"transcribeFile");
   $("start").querySelector("use").setAttribute("href",busy ? "#stop":live ? "#mic":"#file");
@@ -147,8 +148,17 @@ function controls(){
   $("choose").title=file?file.name:"";
   $("choose").querySelector("use").setAttribute("href",file?"#file":"#upload");
   label("speakerhint",busy?"speakerBusy":segments.length&&!usedSpeakers?"speakerNext":"speakerHint");
-  $("clear").disabled=(!segments.length&&(!source||file!==null))||busy;
-  $("copyText").disabled=$("export").disabled=!segments.length;
+  exportControls();
+}
+function exportControls(){
+  const audio=recording();
+  $("clear").disabled=(!segments.length&&!audio)||busy;
+  $("copyText").disabled=!segments.length;
+  $("export").disabled=(!segments.length&&!audio)||busy;
+  $("exportAudio").hidden=!audio||busy;
+  for(const button of $("menu").querySelectorAll('button:not([data-format="wav"])')){
+    button.disabled=busy||!segments.length;
+  }
 }
 function chooseMode(isLive){
   if(busy)return;
@@ -160,14 +170,6 @@ function chooseMode(isLive){
 function resetEmpty(){
   label("emptytitle","ready");
   label("emptyinfo",live?"emptyMic":file?"emptySelected":"emptyFile");
-}
-function confirmDiscard(action,then,cancel=()=>{}){
-  if(!segments.length && !(source&&!file))return then();
-  label("confirmtitle",action==="clear"?"clearQuestion":"replaceQuestion");
-  label("replace",action);
-  $("confirm").returnValue="cancel";
-  $("confirm").onclose=()=>($("confirm").returnValue==="ok"?then:cancel)();
-  $("confirm").showModal();
 }
 function render(follow=false){
   const area=$("text");
@@ -203,13 +205,13 @@ function render(follow=false){
   }
   current=-1;
   area.replaceChildren(fragment);
+  if(!$("findBar").hidden) search(false);
   area.hidden=!segments.length;
   $("empty").hidden=!!segments.length;
   if(follow&&bottom)area.scrollTop=area.scrollHeight;
   highlight(playback?.position||0);
   $("count").textContent=t(total===1?"word":"words",{n:total});
-  $("clear").disabled=(!segments.length&&(!source||file!==null))||busy;
-  $("copyText").disabled=$("export").disabled=!segments.length;
+  exportControls();
 }
 function formatTranscript(format){
   const label=s=>$("speakers").checked&&s.speaker?t("speaker",{n:s.speaker})+": ":"";
@@ -233,28 +235,35 @@ function menu(open){
   $("menu").hidden=!open;
   $("export").setAttribute("aria-expanded",String(open));
 }
-function begin(){
+function begin(repeat=false){
+  closeFind();
+  repeating=repeat;
+  if(repeat)live=false;
   busy=true;
-  if(live){file=null;setSource(null)}
+  if(live){file=null;savedAudio=true;setSource(null)}
   else if(playback)playback={...playback,playing:false,position:0,ended:false};
   stopping=false;
-  usedSpeakers=$("speakers").checked;
+  usedSpeakers=diarize;
+  $("speakers").checked=diarize;
+  savedText=true;
   $("error").hidden=true;
   $("timer").textContent="00:00:00";
   label("status","loading");
   label("emptytitle",live?"preparing":"processingFile");
   label("emptyinfo","processing");
   label("state","starting");
-  $("progress").hidden=live;
+  $("progress").hidden=live||repeating;
   $("progress").removeAttribute("value");
   segments=[];
   lastRender=-1;
   controls();
   render();
-  send("start",{live,speakers:usedSpeakers,device:$("device").value});
+  send("start",{live,repeat,speakers:usedSpeakers,device:$("device").value});
+
 }
 function finish(message){
   const cancelled=stopping&&!live;
+  if(repeating){live=true;repeating=false;}
   busy=false;
   started=0;
   stopping=false;
@@ -280,8 +289,12 @@ function finish(message){
 }
 const bars=Array.from({length:39},()=>{const el=document.createElement("i");$("meter").append(el);return el});
 const peaks=bars.map(()=>0);
-window.receive=msg=>{
+function receiveEvent(msg){
   switch(msg.event){
+    case "command": command(msg.id);break;
+    case "preferences":preferences(msg);break;
+    case "updates":updateResult(msg.result);break;
+    case "saveResult":saved(msg);break;
     case "devices":{
       const current=$("device").value;
       $("device").replaceChildren(new Option(t("systemMic"),""),...msg.names.map(n=>new Option(n,n)));
@@ -295,6 +308,8 @@ window.receive=msg=>{
       break;
     }
     case "file":
+      closeFind();
+      savedText=savedAudio=true;
       segments=[];
       file=msg;
       setSource(msg.source);
@@ -335,14 +350,16 @@ window.receive=msg=>{
       label("state","transcribing");
       break;
     case "text":
+      savedText=!msg.segments.length;
       segments=msg.segments;
       render(true);
       break;
     case "done":
-      if(msg.source)setSource(msg.source);
+      if(msg.source){savedAudio=false;setSource(msg.source);}
       finish();
+      if(deferredClose){const id=deferredClose;deferredClose=null;requestClose(id);}
       break;
-    case "error":finish(msg);break;
+    case "error":deferredClose=null;finish(msg);break;
     case "toast":toast(msg.key);break;
   }
 };
@@ -350,9 +367,12 @@ $("live").onclick=()=>{chooseMode(true);send("devices")};
 $("import").onclick=()=>chooseMode(false);
 $("choose").onclick=()=>send("choose");
 $("timestamps").onchange=()=>render();
-$("speakers").onchange=()=>{render();controls()};
+$("speakers").onchange=()=>{
+  if(!segments.length||!usedSpeakers) diarize=$("speakers").checked;
+  render();controls();
+};
 $("start").onclick=()=>{
-  if(!busy)return confirmDiscard("replace",begin);
+  if(!busy)return confirmDiscard("replace",()=>begin());
   stopping=true;
   started=0;
   label("status","finishing");
@@ -365,14 +385,17 @@ $("copyText").onclick=()=>send("copy",{text:formatTranscript("txt")});
 $("export").onclick=e=>{e.stopPropagation();menu($("menu").hidden)};
 $("menu").onclick=e=>{
   const format=e.target.closest("button")?.dataset.format;
-  if(format)send("save",{text:formatTranscript(format),format});
+  if(format)save(format);
 };
 document.addEventListener("click",()=>menu(false));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
 $("clear").onclick=()=>confirmDiscard("clear",()=>{
+  closeFind();
+  savedText=savedAudio=true;
   send("clear");
   setSource(file?.source??null);
   segments=[];
+  $("speakers").checked=diarize;
   $("error").hidden=true;
   $("timer").textContent="00:00:00";
   label("status","readyRecord");
@@ -385,5 +408,3 @@ setInterval(()=>{
   const seconds=Math.floor((performance.now()-started)/1000);
   if(seconds!==lastRender){$("timer").textContent=clock(seconds);lastRender=seconds}
 },200);
-localize(language);
-send("ready");
