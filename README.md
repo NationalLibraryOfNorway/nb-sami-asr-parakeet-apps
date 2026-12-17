@@ -6,6 +6,8 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
+The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export for live recordings.
+
 ## Download and install
 
 [**Sámi Scribe 0.3.1**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.3.1) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. Verify your download against the [SHA-256 checksums](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SHA256SUMS.txt).
@@ -39,6 +41,54 @@ First launch verifies and unpacks about 1.2 GB into `${XDG_CACHE_HOME:-$HOME/.ca
 [See the standalone app running on Ubuntu 22.04](assets/screenshots/linux.png).
 
 Ubuntu 24.04 users who prefer an entry in the applications menu can install the optional [x64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-x64.deb) or [ARM64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-arm64.deb) instead.
+
+## Menus and recording export in 0.4.0
+
+These features are in the [desktop](#build-the-desktop-app), [Android](android/README.md) and [iPhone](ios/README.md) source builds. The downloads above are for 0.3.1.
+
+### Keep the microphone audio
+
+Press **Stop** and wait for the recording to finish. On desktop choose **Export → Recording (.wav)** or **File → Export Recording…**. On [Android](assets/screenshots/android-wav-nn.png) or [iPhone](assets/screenshots/iphone-wav.png), use the download icon or the **⋮ / …** menu and choose **Save recording**. You can save the audio even if no words were recognized. Changing playback speed leaves the saved recording at its original speed.
+
+[![Desktop Export menu with Recording (.wav) below TXT, SRT, WebVTT and JSON](assets/screenshots/desktop-wav.png)](assets/screenshots/desktop-wav.png)
+
+The recording and the transcript are separate files. If you start over with unsaved work, you can save, discard or cancel. When saving both, desktop and Android ask for two destinations. iPhone asks for one folder. Cancelling leaves the session open. WAV export uses mono 16-bit PCM. The desktop WAV limit is about 4 GiB. Android keeps up to 2 GiB for replay and export, subject to available storage. Save before leaving a mobile app, since the operating system can close it in the background.
+
+| Android | iPhone |
+|:---:|:---:|
+| <a href="assets/screenshots/android-menu.png"><img src="assets/screenshots/android-menu.png" width="246" alt="Android menu with Save recording (.wav)"></a> | <a href="assets/screenshots/iphone-menu.png"><img src="assets/screenshots/iphone-menu.png" width="254" alt="iPhone More menu with Save recording, Transcribe again and Settings"></a> |
+
+### Desktop shortcuts
+
+| Action | macOS | Windows and Linux |
+|---|---|---|
+| New transcription / Open audio | ⌘N / ⌘O | Ctrl+N / Ctrl+O |
+| Start or stop the microphone | ⌘R | Ctrl+R |
+| Transcribe the selected file / Cancel | ⌘Return / Esc | Ctrl+Enter / Esc |
+| Transcribe the current audio again | ⇧⌘R | Ctrl+Shift+R |
+| Save transcript / Choose export format | ⌘S / ⇧⌘E | Ctrl+S / Ctrl+Shift+E |
+| Find / Next match / Previous match | ⌘F / ⌘G / ⇧⌘G | Ctrl+F / Ctrl+G / Ctrl+Shift+G |
+| Copy entire transcript | ⇧⌘C | Ctrl+Shift+C |
+| Show timestamps / Speaker labels | ⌘T / ⇧⌘D | Ctrl+T / Ctrl+Shift+D |
+| Play or pause / Restart | Space / Shift+Space | Space / Shift+Space |
+| Skip backward or forward | ← / → | ← / → |
+| Previous or next timed segment | ⌘← / ⌘→ | Ctrl+← / Ctrl+→ |
+| Settings | ⌘, | Ctrl+, |
+| Close window / Quit | ⌘W / ⌘Q | Ctrl+W / Ctrl+Q |
+
+Open **Help → Keyboard Shortcuts** for the full list. **Transcription → Enable Speaker Diarization** controls the next analysis. Use **Transcribe Again** to apply it to a finished recording. **View → Show Speaker Labels** changes which labels appear in an existing result. On macOS, closing the main window ends that session and leaves the app available in the Dock.
+
+### Settings and privacy
+
+Open **Sámi Scribe → Settings** on Mac, **Edit → Settings** on Windows and Linux or **⋮ / … → Settings** on your phone. Set the language, preferred input, default transcript format, timestamps, speaker analysis and playback options. Choose a speed from 0.5× to 2× and a skip interval of 5, 10, 15 or 30 seconds. Turn off **Follow Playback** to read elsewhere while audio continues.
+
+| General settings with recent files enabled | Playback settings |
+|:---:|:---:|
+| ![Language, export format and recent files](assets/screenshots/settings.png) | ![Default speed, follow playback and skip interval](assets/screenshots/playback-settings.png) |
+
+**Remember recent files** starts off. If enabled, **Open Recent** keeps references to up to ten imports on the device. Clearing the list or turning the setting off removes these references and leaves the original audio intact. Live sessions never enter the list.
+
+Transcription works offline. On desktop, **Help → Check for Updates** contacts GitHub only when you choose it. If GitHub requires repository access, use **View Releases on GitHub** and sign in through your browser. The app sends no audio or transcript with the check.
 
 ## App language
 
@@ -145,7 +195,7 @@ Use a 15–30 second recording with two distinct, successive speakers to exercis
 SAMI_TEST_AUDIO=/absolute/path/to/two-speakers.wav cargo test --locked --release -p sami-scribe two_speaker_recording -- --ignored
 ```
 
-To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including source replacement, seeking, highlighting, language changes and all four exports.
+To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
 
 On macOS and Linux, the desktop executable can also emit final JSON on standard output. Add `--live` to replay the file through the microphone processing mode without pacing it in real time.
 
@@ -192,7 +242,7 @@ The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when n
 
 ## What to expect
 
-The [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842810536) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. Android Emulator and iPhone Simulator checks covered preview, continuous playback, highlighted segments, live replay and saving all four formats. The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842799114) verify file transcription, live replay, timestamps and speaker labels on Ubuntu 22.04 and Debian 12. They also open the interface and switch modes on both systems and Ubuntu 24.04. These tests run without networking. Replay tests use a WAV and do not measure microphone latency.
+For 0.3.1, the [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842810536) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. Android Emulator and iPhone Simulator checks covered preview, continuous playback, highlighted segments, live replay and saving all four formats. The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842799114) verify file transcription, live replay, timestamps and speaker labels on Ubuntu 22.04 and Debian 12. They also open the interface and switch modes on both systems and Ubuntu 24.04. These tests run without networking. Replay tests use a WAV and do not measure microphone latency.
 
 Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
 
