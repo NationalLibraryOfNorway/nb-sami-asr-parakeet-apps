@@ -38,6 +38,7 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("mic_access");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
+        println!("cargo:rustc-link-lib=framework=CoreAudio");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }
 }

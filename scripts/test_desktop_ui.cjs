@@ -225,9 +225,19 @@ async function commands(browser, platform){
     {start:1,end:3,text:"Máŋga sáni & <b> GO",speaker:1},
     {start:4,end:7,text:"gO Sáni.",speaker:2}
   ]};
-  await event({event:"devices",names:["Built-in","External"]});
+  // Menus and Settings must work before the audio driver responds.
   await event(prefEvent);
+  assert.equal(await page.inputValue("#device"),"");
+  assert.ok((await readMenus()).some(group=>group.id==="fileMenu"));
+  const devices={event:"devices",names:["Built-in","External"]};
+  await event(devices);
   assert.equal(await page.inputValue("#device"),"External");
+  await command("mic-0");
+  await event(devices);
+  assert.equal(await page.inputValue("#device"),"");
+  await page.selectOption("#device","Built-in");
+  await event(devices);
+  assert.equal(await page.inputValue("#device"),"Built-in");
   assert.equal(await page.inputValue("#rate"),"1.25");
   const groups=await readMenus();
   assert.equal(groups[0].id,platform==="macos"?"appMenu":"fileMenu");

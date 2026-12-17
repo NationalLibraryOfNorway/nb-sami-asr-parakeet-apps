@@ -296,7 +296,7 @@ function receiveEvent(msg){
     case "updates":updateResult(msg.result);break;
     case "saveResult":saved(msg);break;
     case "devices":{
-      const current=$("device").value;
+      const current=inputOverride??prefs?.device??"";
       $("device").replaceChildren(new Option(t("systemMic"),""),...msg.names.map(n=>new Option(n,n)));
       if(msg.names.includes(current))$("device").value=current;
       break;
@@ -363,6 +363,9 @@ function receiveEvent(msg){
     case "toast":toast(msg.key);break;
   }
 };
+// An explicit system-default selection also wins over a late device list.
+let inputOverride=null;
+$("device").onchange=()=>{inputOverride=$("device").value};
 $("live").onclick=()=>{chooseMode(true);send("devices")};
 $("import").onclick=()=>chooseMode(false);
 $("choose").onclick=()=>send("choose");

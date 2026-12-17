@@ -149,10 +149,10 @@ impl Panel {
         let web = builder.build(&window)?;
         Ok(Self { window, web })
     }
-    pub fn refresh(&self, lang: &Language, config: &Settings) {
+    pub fn refresh(&self, lang: &Language, config: &Settings, devices: &[String]) {
         self.window.set_title(lang.text("settingsTitle"));
         let info = json!({"language":lang.code(),"prefs":config.prefs,
-            "hasRecent":!config.recent.is_empty(),"devices":crate::audio::devices()});
+            "hasRecent":!config.recent.is_empty(),"devices":devices});
         let _ = self.web.evaluate_script(&format!("initialize({info})"));
     }
 }

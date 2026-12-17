@@ -24,6 +24,7 @@ function preferences(message){
   if(!old||old.follow!==prefs.follow)follow=prefs.follow;
   if(!old||old.speed!==prefs.speed)setSpeed(prefs.speed);
   if(!busy&&(!old||old.device!==prefs.device)){
+    inputOverride=null;
     $("device").value=prefs.device;
     if($("device").selectedIndex<0)$("device").value="";
   }
@@ -48,6 +49,7 @@ function resetSession(){
   setSource(null);
   $("timestamps").checked=prefs?.timestamps??true;
   $("speakers").checked=diarize=prefs?.speakers??false;
+  inputOverride=null;
   $("device").value=prefs?.device||"";
   if($("device").selectedIndex<0)$("device").value="";
   $("timer").textContent="00:00:00";
@@ -417,7 +419,10 @@ function command(id){
       const [type,value]=id.split("-");
       if(type==="recent")send("recent",{index:Number(value)});
       if(type==="export")save(value);
-      if(type==="mic")$("device").selectedIndex=Number(value);
+      if(type==="mic"){
+        $("device").selectedIndex=Number(value);
+        inputOverride=$("device").value;
+      }
       if(type==="speed")setSpeed(speeds[Number(value)]);
     }
   }

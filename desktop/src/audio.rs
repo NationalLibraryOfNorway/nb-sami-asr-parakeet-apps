@@ -180,9 +180,40 @@ pub fn file(
     Ok(())
 }
 
+#[cfg(not(target_os = "macos"))]
+fn input_devices(host: &cpal::Host) -> Result<impl Iterator<Item = cpal::Device>> {
+    Ok(host.input_devices()?)
+}
+
+#[cfg(target_os = "macos")]
+fn input_devices(host: &cpal::Host) -> Result<impl Iterator<Item = cpal::Device>> {
+    extern "C" {
+        fn scribe_audio_devices(ids: *mut u32, capacity: u32) -> u32;
+        fn scribe_has_input(device: u32) -> i32;
+    }
+    fn snapshot() -> Vec<u32> {
+        let mut ids = vec![0; 1024];
+        // CoreAudio writes at most capacity AudioDeviceIDs into our buffer.
+        let count = unsafe { scribe_audio_devices(ids.as_mut_ptr(), ids.len() as u32) };
+        ids.truncate(count as usize);
+        ids
+    }
+
+    // CPAL 0.16's devices() snapshots kAudioHardwarePropertyDevices in HAL
+    // order. Its input_devices() opens an AudioUnit on each candidate. Match
+    // by position (input and output names can coincide), rejecting hot-plug
+    // changes around CPAL's snapshot. Keep CPAL's own names for selection.
+    let ids = snapshot();
+    ensure!(!ids.is_empty(), "No audio devices available");
+    let devices = host.devices()?;
+    ensure!(ids == snapshot(), "Audio devices changed. Try again.");
+    Ok(devices
+        .zip(ids)
+        .filter_map(|(device, id)| (unsafe { scribe_has_input(id) } != 0).then_some(device)))
+}
+
 pub fn devices() -> Vec<String> {
-    cpal::default_host()
-        .input_devices()
+    input_devices(&cpal::default_host())
         .into_iter()
         .flatten()
         .filter_map(|d| d.name().ok())
@@ -241,9 +272,7 @@ pub fn record(
     }
     let host = cpal::default_host();
     let mic = match device.filter(|d| !d.is_empty()) {
-        Some(name) => host
-            .input_devices()?
-            .find(|d| d.name().as_deref().ok() == Some(name)),
+        Some(name) => input_devices(&host)?.find(|d| d.name().as_deref().ok() == Some(name)),
         None => host.default_input_device(),
     }
     .context("Microphone unavailable. Connect a microphone or choose another input.")?;

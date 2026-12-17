@@ -1,4 +1,27 @@
 #import <AVFoundation/AVFoundation.h>
+#import <CoreAudio/CoreAudio.h>
+
+UInt32 scribe_audio_devices(AudioDeviceID *ids, UInt32 capacity) {
+    const AudioObjectPropertyAddress devices = {
+        kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
+    };
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &devices, 0, NULL, &size) != noErr ||
+        !size || size > capacity * sizeof(*ids)) return 0;
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &devices, 0, NULL, &size, ids) != noErr)
+        return 0;
+    return size / sizeof(*ids);
+}
+
+// An input stream ID is enough. Never instantiate an AudioUnit to list a device.
+int scribe_has_input(AudioDeviceID device) {
+    const AudioObjectPropertyAddress streams = {
+        kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain
+    };
+    UInt32 size = 0;
+    return AudioObjectGetPropertyDataSize(device, &streams, 0, NULL, &size) == noErr &&
+           size >= sizeof(AudioStreamID);
+}
 
 // Called only on the capture worker, leaving the main thread free for the prompt.
 int request_microphone(void) {

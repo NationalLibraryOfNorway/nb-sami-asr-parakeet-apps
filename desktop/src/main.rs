@@ -127,6 +127,7 @@ enum Action {
 enum Message {
     Command(Action),
     Menu(String),
+    Inputs(Vec<String>),
     File(PathBuf),
     Ui(Value),
     Done(Result<Option<playback::Source>, JobFailure>),
@@ -199,6 +200,8 @@ fn job(
 struct App {
     language: Language,
     settings: settings::Settings,
+    inputs: Vec<String>,
+    scanning: bool,
     selection: Option<PathBuf>,
     pending: Option<PathBuf>,
     player: playback::Player,
@@ -206,6 +209,22 @@ struct App {
     clipboard: Option<arboard::Clipboard>,
 }
 impl App {
+    // Core Audio and other device drivers can take an unbounded time to respond.
+    // Keep both windows usable with the system input while a single probe runs.
+    fn refresh_inputs(&mut self, proxy: &EventLoopProxy<Message>) {
+        if self.scanning || self.running.is_some() {
+            return;
+        }
+        let p = proxy.clone();
+        self.scanning = thread::Builder::new()
+            .name("input-discovery".into())
+            .spawn(move || {
+                let inputs = std::panic::catch_unwind(audio::devices).unwrap_or_default();
+                let _ = p.send_event(Message::Inputs(inputs));
+            })
+            .is_ok();
+    }
+
     fn notify_preferences(&self, proxy: &EventLoopProxy<Message>) {
         send(proxy, self.settings.event(&self.language));
     }
@@ -252,13 +271,12 @@ impl App {
     }
     fn act(&mut self, proxy: &EventLoopProxy<Message>, action: Action) -> Result<()> {
         match action {
-            Action::Ready | Action::Devices => {
-                send(proxy, json!({"event":"devices","names":audio::devices()}));
-                if matches!(action, Action::Ready) {
-                    send(proxy, json!({"event":"about","notice":NOTICE}));
-                    self.notify_preferences(proxy);
-                }
+            Action::Ready => {
+                send(proxy, json!({"event":"about","notice":NOTICE}));
+                self.notify_preferences(proxy);
+                self.refresh_inputs(proxy);
             }
+            Action::Devices => self.refresh_inputs(proxy),
             Action::SetLanguage { language } => {
                 self.language.set(&language)?;
                 self.notify_preferences(proxy);
@@ -570,6 +588,8 @@ fn desktop() -> Result<()> {
     let mut app = App {
         language,
         settings: settings::Settings::load(),
+        inputs: Vec::new(),
+        scanning: false,
         selection: None,
         pending: None,
         player: playback::Player::new(move |event| send(&playback_proxy, event)),
@@ -649,9 +669,18 @@ fn desktop() -> Result<()> {
                         }
                     }
                 }
-                Message::Command(Action::PanelReady) => {
+                Message::Inputs(inputs) => {
+                    app.scanning = false;
+                    app.inputs = inputs;
+                    send(&proxy, json!({"event":"devices","names":app.inputs}));
                     if let Some(p) = &panel {
-                        p.refresh(&app.language, &app.settings);
+                        p.refresh(&app.language, &app.settings, &app.inputs);
+                    }
+                }
+                Message::Command(Action::PanelReady) => {
+                    app.refresh_inputs(&proxy);
+                    if let Some(p) = &panel {
+                        p.refresh(&app.language, &app.settings, &app.inputs);
                     }
                 }
                 Message::Command(Action::PanelClose) => {
@@ -727,7 +756,7 @@ fn desktop() -> Result<()> {
                         }
                     } else if settings_changed || refresh_history {
                         if let Some(p) = &panel {
-                            p.refresh(&app.language, &app.settings);
+                            p.refresh(&app.language, &app.settings, &app.inputs);
                         }
                     }
                 }
