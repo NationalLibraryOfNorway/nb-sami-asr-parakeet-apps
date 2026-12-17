@@ -21,10 +21,14 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.MimeTypeMap;
 import android.widget.Button;
 import android.widget.ImageButton;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -35,14 +39,20 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.FileDescriptor;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_AUDIO = 10, MICROPHONE = 11, SAVE_TRANSCRIPT = 12;
+    private static final int PICK_AUDIO = 10, MICROPHONE = 11, SAVE_TRANSCRIPT = 12, SAVE_RECORDING = 13;
+    private static final String REPOSITORY = "https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps";
+    private SessionSettings settings;
+    private TranscriptSearch search;
+    private Uri sourceUri;
+    private LiveAudio liveClip;
+    private boolean savedText, savedAudio, saving;
+    private Runnable afterSave;
     private static final String LANGUAGE = "interfaceLanguage";
     private AppLanguage language;
     private Context ui;
@@ -106,7 +116,21 @@ public final class MainActivity extends Activity {
             }
             render();
         });
-        findViewById(R.id.about).setOnClickListener(v -> about());
+        search = new TranscriptSearch(this);
+        settings = new SessionSettings(this, timestamps, speakers, this::chooseLanguage, () -> {
+            if (player != null) {
+                player.speed(settings.speed());
+                if (settings.follows()) {
+                    highlighted = -1;
+                    highlightAt(player.position());
+                }
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
+        findViewById(R.id.more).setOnClickListener(this::more);
         findViewById(R.id.interface_language).setOnClickListener(v -> chooseLanguage());
         copy.setOnClickListener(v -> {
             String text = transcript.getText().toString();
@@ -115,7 +139,8 @@ public final class MainActivity extends Activity {
                     ClipData.newPlainText(ui.getString(R.string.transcript), text));
             if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.copied);
         });
-        save.setOnClickListener(v -> chooseFormat());
+        save.setOnClickListener(v -> settings.chooseFormat(segments.length() > 0, liveClip != null,
+                format -> export(format, null)));
         share.setOnClickListener(v -> {
             String text = transcript.getText().toString();
             if (tooLong(text)) return;
@@ -158,9 +183,9 @@ public final class MainActivity extends Activity {
         View picker = findViewById(R.id.interface_language);
         picker.setContentDescription(ui.getString(R.string.language_action, selected.displayName));
         picker.setTooltipText(ui.getString(R.string.interface_language));
-        View about = findViewById(R.id.about);
-        about.setContentDescription(ui.getString(R.string.about));
-        about.setTooltipText(ui.getString(R.string.about));
+        describe(findViewById(R.id.more), R.string.more);
+        search.localize(ui);
+        settings.localize(ui, selected.displayName);
         TextView subtitle = findViewById(R.id.subtitle);
         subtitle.setText(ui.getString(R.string.subtitle, ui.getString(R.string.language),
                 ui.getString(R.string.privacy)));
@@ -171,7 +196,6 @@ public final class MainActivity extends Activity {
         file.setText(ui.getString(R.string.import_file));
         describe(copy, R.string.copy);
         describe(share, R.string.share);
-        describe(save, R.string.save);
         if (player != null) player.localize(ui);
         for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, file,
                 status, empty, record}) view.setTextLocale(selected.locale);
@@ -219,9 +243,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            if (requestCode == SAVE_TRANSCRIPT || requestCode == SAVE_RECORDING) endExport(false);
+            return;
+        }
         if (requestCode == PICK_AUDIO) preview(data.getData());
-        if (requestCode == SAVE_TRANSCRIPT) writeTranscript(data.getData());
+        if (requestCode == SAVE_TRANSCRIPT || requestCode == SAVE_RECORDING) writeExport(data.getData(), requestCode);
     }
 
     private void preview(Uri uri) {
@@ -233,6 +260,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(ui.getString(R.string.dismiss), null).create();
         previewDialog = dialog;
         var audio = new Playback(controls, ui, ignored -> {}, () -> toast(R.string.playback_failed));
+        audio.speed(settings.speed());
         preview = audio;
         dialog.setOnDismissListener(d -> {
             audio.close();
@@ -261,67 +289,128 @@ public final class MainActivity extends Activity {
         return null;
     }
 
-    private void chooseFormat() {
-        Transcript.Format[] formats = Transcript.Format.values();
-        String[] names = new String[formats.length];
-        for (int i = 0; i < formats.length; i++) names[i] = ui.getString(formats[i].label);
-        new AlertDialog.Builder(this).setTitle(ui.getString(R.string.save))
-                .setItems(names, (dialog, index) -> {
-                    exportFormat = formats[index];
-                    String base = sourceName == null ? "SamiScribe" : sourceName.replaceFirst("[.][^.]+$", "");
-                    String filename = base.replace('/', '_') + "." + exportFormat.extension();
-                    Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(exportFormat.mime)
-                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, filename);
-                    startActivityForResult(save, SAVE_TRANSCRIPT);
-                }).setNegativeButton(ui.getString(R.string.dismiss), null).show();
+    // A null format denotes the WAV recording, never a text conversion.
+    private void export(Transcript.Format format, Runnable success) {
+        if (job != null || saving || (format == null ? liveClip == null : segments.length() == 0)) return;
+        String base = sourceName == null ? "SamiScribe" : sourceName.replaceFirst("[.][^.]+$", "");
+        String extension = format == null ? "wav" : format.extension();
+        String filename = base.replace('/', '_') + "." + extension;
+        // Use the provider's canonical type so duplicate names get "(1)" before the extension.
+        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+        if (mime == null) mime = format == null ? "audio/wav" : format.mime;
+        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .setType(mime)
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, filename);
+        exportFormat = format;
+        saving = true;
+        afterSave = success;
+        controls();
+        render();
+        try {
+            startActivityForResult(save, format == null ? SAVE_RECORDING : SAVE_TRANSCRIPT);
+        } catch (RuntimeException error) {
+            endExport(false);
+            toast(R.string.export_failed);
+        }
     }
 
-    private void writeTranscript(Uri uri) {
-        if (exportFormat == null || segments.length() == 0) {
-            toast(R.string.save_failed);
-            return;
-        }
+    private void endExport(boolean success) {
+        Runnable resume = afterSave;
+        afterSave = null;
+        saving = false;
+        controls();
+        render();
+        if (success && resume != null) resume.run();
+    }
+
+    private void writeExport(Uri uri, int request) {
+        if (!saving) return;
         var format = exportFormat;
         var snapshot = segments;
+        var audio = liveClip;
         boolean labels = speakers.isChecked();
         Context localized = ui;
         String displayed = format == Transcript.Format.TXT ? transcript.getText().toString() : "";
         worker.execute(() -> {
-            int message;
+            boolean success = false;
             try {
-                String text = Transcript.export(localized, snapshot, labels, format, displayed);
+                String text = request == SAVE_RECORDING ? null
+                        : Transcript.export(localized, snapshot, labels, format, displayed);
                 try (var output = getContentResolver().openOutputStream(uri, "wt")) {
                     if (output == null) throw new IOException("Cannot open destination");
-                    output.write(text.getBytes(StandardCharsets.UTF_8));
+                    if (text == null) audio.export(output);
+                    else output.write(text.getBytes(StandardCharsets.UTF_8));
                 }
-                message = R.string.saved;
-            } catch (IOException | org.json.JSONException | RuntimeException e) {
-                message = R.string.save_failed;
+                success = true;
+            } catch (IOException | org.json.JSONException | RuntimeException ignored) {
+                // Leave both the recording and the transcript intact if saving fails.
             }
-            int result = message;
-            runOnUiThread(() -> toast(result));
+            boolean saved = success;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (saved && request == SAVE_RECORDING) savedAudio = true;
+                if (saved && request == SAVE_TRANSCRIPT) savedText = true;
+                toast(saved ? (request == SAVE_RECORDING ? R.string.recording_saved : R.string.saved)
+                        : R.string.export_failed);
+                endExport(saved);
+            });
         });
     }
 
     private void confirmStart(Uri uri) {
-        if (segments.length() == 0) start(uri);
-        else new AlertDialog.Builder(this).setTitle(ui.getString(R.string.replace_title))
-                .setMessage(ui.getString(R.string.keep))
-                .setPositiveButton(ui.getString(R.string.replace), (dialog, which) -> start(uri))
+        protect(false, () -> start(uri, null));
+    }
+
+    // When both files need saving, resume the action only after both pickers
+    // and both writes succeed. Cancelling either one returns to review.
+    private void protect(boolean keepRecording, Runnable action) {
+        if (job != null || saving) return;
+        boolean text = segments.length() > 0 && !savedText;
+        boolean audio = !keepRecording && liveClip != null && !savedAudio;
+        if (!text && !audio) {
+            action.run();
+            return;
+        }
+        if (player != null) player.pause();
+        int message = audio ? (text ? R.string.lose_both : R.string.lose_audio) : R.string.lose_text;
+        new AlertDialog.Builder(this).setTitle(ui.getString(R.string.save_changes))
+                .setMessage(ui.getString(message))
+                .setPositiveButton(ui.getString(R.string.save_first), (dialog, which) -> {
+                    Runnable next = audio ? () -> export(null, action) : action;
+                    if (text) export(settings.format(), next);
+                    else next.run();
+                })
+                .setNeutralButton(ui.getString(R.string.discard), (dialog, which) -> action.run())
                 .setNegativeButton(ui.getString(R.string.dismiss), null).show();
     }
 
-    private void start(Uri uri) {
-        if (job != null) return;
+    private void reset(boolean keepRecording) {
+        search.hide();
         closePlayer();
-        analyzedSpeakers = speakers.isChecked();
-        job = new Job(uri, analyzedSpeakers);
+        if (!keepRecording) {
+            if (liveClip != null) liveClip.close();
+            liveClip = null;
+            savedAudio = false;
+        }
+        savedText = false;
+        sourceUri = null;
+        sourceName = null;
+        analyzedSpeakers = false;
         segments = new JSONArray();
         scroll.scrollTo(0, 0);
         time.setText(R.string.time_zero);
         wave.reset();
-        sourceName = null;
-        messages(R.string.preparing, uri == null ? R.string.wait : R.string.opening);
+        messages(R.string.ready, R.string.empty);
+        controls();
+        render();
+    }
+
+    private void start(Uri uri, LiveAudio replay) {
+        if (job != null || saving) return;
+        reset(replay != null);
+        analyzedSpeakers = speakers.isChecked();
+        job = new Job(uri, replay, analyzedSpeakers);
+        messages(R.string.preparing, job.live ? R.string.wait : R.string.opening);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls();
         render();
@@ -347,9 +436,13 @@ public final class MainActivity extends Activity {
         status.setVisibility(review ? View.GONE : View.VISIBLE);
         wave.getLayoutParams().height = dp(review ? 26 : 56);
         wave.requestLayout();
-        speakers.setEnabled(!busy);
+        speakers.setEnabled(!busy && !saving);
+        timestamps.setEnabled(!saving);
+        file.setEnabled(!saving);
+        findViewById(R.id.more).setEnabled(!saving);
+        findViewById(R.id.interface_language).setEnabled(!saving);
         file.setVisibility(busy ? View.GONE : View.VISIBLE);
-        record.setEnabled(!busy || !job.source.isStopped());
+        record.setEnabled(!saving && (!busy || !job.source.isStopped()));
         record.setText(ui.getString(!busy ? R.string.record : job.live ? R.string.stop : R.string.cancel));
         record.setCompoundDrawablesRelativeWithIntrinsicBounds(busy ? R.drawable.stop : R.drawable.record, 0, 0, 0);
         record.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
@@ -362,8 +455,12 @@ public final class MainActivity extends Activity {
         findViewById(R.id.player).setVisibility(View.GONE);
     }
 
-    private void openPlayer(Uri uri, FileDescriptor recording) {
+    private void openPlayer(Uri uri, LiveAudio audio) {
+        var recording = audio == null ? null : audio.finish();
+        if (audio != null && recording != null) liveClip = audio;
         if (uri == null && recording == null) {
+            if (audio != null) audio.close();
+            liveClip = null;
             toast(R.string.playback_failed);
             return;
         }
@@ -375,16 +472,18 @@ public final class MainActivity extends Activity {
             render();
             toast(R.string.playback_failed);
         });
+        player.speed(settings.speed());
         if (uri != null) player.load(uri, worker);
         else player.load(recording);
     }
 
     private void render() {
         boolean hasText = segments.length() != 0;
+        describe(save, liveClip == null ? R.string.save : R.string.export);
         empty.setVisibility(hasText ? View.GONE : View.VISIBLE);
         transcript.setVisibility(hasText ? View.VISIBLE : View.GONE);
         for (View button : new View[]{copy, share, save}) {
-            boolean enabled = hasText && (button != save || job == null);
+            boolean enabled = button == save ? job == null && !saving && (hasText || liveClip != null) : hasText;
             button.setEnabled(enabled);
             button.setAlpha(enabled ? 1f : .45f);
         }
@@ -437,6 +536,7 @@ public final class MainActivity extends Activity {
         transcript.setTextIsSelectable(!interactive);
         if (interactive) transcript.setMovementMethod(LinkMovementMethod.getInstance());
         transcript.setText(body, TextView.BufferType.SPANNABLE);
+        search.refresh();
         if (interactive) highlightAt(player.position());
         if (job != null && job.live && follow) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
     }
@@ -452,16 +552,117 @@ public final class MainActivity extends Activity {
         }
         transcript.mark(starts[next], ends[next]);
         transcript.post(() -> {
-            var layout = transcript.getLayout();
-            if (next != highlighted || layout == null) return;
-            int[] line = new int[2], viewport = new int[2];
-            transcript.getLocationInWindow(line);
-            scroll.getLocationInWindow(viewport);
-            int offset = line[1] - viewport[1] + transcript.getTotalPaddingTop();
-            int top = offset + layout.getLineTop(layout.getLineForOffset(starts[next]));
-            int bottom = offset + layout.getLineBottom(layout.getLineForOffset(ends[next] - 1));
-            if (top < 0 || bottom > scroll.getHeight()) scroll.smoothScrollBy(0, top - dp(16));
+            if (next == highlighted && settings.follows() && !search.visible()) {
+                TranscriptSearch.reveal(scroll, transcript, starts[next], ends[next]);
+            }
         });
+    }
+
+    private MenuItem item(Menu menu, String title, boolean enabled, Runnable callback) {
+        return menu.add(title).setEnabled(enabled).setOnMenuItemClickListener(row -> {
+            callback.run();
+            return true;
+        });
+    }
+
+    private void more(View anchor) {
+        var popup = new PopupMenu(this, anchor);
+        Menu menu = popup.getMenu();
+        boolean idle = job == null;
+        boolean text = idle && segments.length() > 0;
+        item(menu, ui.getString(R.string.find), text, () -> {
+            if (player != null) player.pause();
+            search.show();
+        });
+        if (player != null) {
+            var playback = menu.addSubMenu(ui.getString(R.string.playback));
+            boolean timed = timestamps.isChecked() && text;
+            int pos = player.position();
+            item(playback, settings.speedLabel(), true, settings::chooseSpeed);
+            item(playback, ui.getString(R.string.follow), true, () -> settings.follow(!settings.follows()))
+                    .setCheckable(true).setChecked(settings.follows());
+            item(playback, ui.getString(R.string.previous_segment),
+                    timed && Transcript.adjacent(segments, pos, false) >= 0, () -> jump(false));
+            item(playback, ui.getString(R.string.next_segment),
+                    timed && Transcript.adjacent(segments, pos, true) >= 0, () -> jump(true));
+            item(playback, ui.getString(R.string.skip_back, settings.skip()), true, () -> skip(-1));
+            item(playback, ui.getString(R.string.skip_forward, settings.skip()), true, () -> skip(1));
+        }
+        item(menu, ui.getString(R.string.again), idle && (sourceUri != null || liveClip != null),
+                () -> protect(true, () -> start(sourceUri, liveClip)));
+        item(menu, ui.getString(R.string.save) + " (." + settings.format().extension() + ")", text,
+                () -> export(settings.format(), null));
+        if (liveClip != null) {
+            item(menu, ui.getString(R.string.export_wav), idle, () -> export(null, null));
+        }
+        if (settings.recent.enabled()) {
+            String[] names = settings.recent.names();
+            item(menu, ui.getString(R.string.recent), idle && names.length > 0, () -> {
+                if (player != null) player.pause();
+                new AlertDialog.Builder(this).setTitle(ui.getString(R.string.recent))
+                        .setItems(names, (d, n) -> preview(settings.recent.uri(n)))
+                        .setNeutralButton(ui.getString(R.string.clear_history), (d, n) -> settings.recent.clear())
+                        .setNegativeButton(ui.getString(R.string.dismiss), null).show();
+            });
+        }
+        item(menu, ui.getString(R.string.clear), idle && (text || liveClip != null || sourceUri != null),
+                () -> protect(false, () -> reset(false)));
+        item(menu, ui.getString(R.string.settings), true, settings::show);
+        var help = menu.addSubMenu(ui.getString(R.string.help));
+        item(help, ui.getString(R.string.quick_start), true, () -> new AlertDialog.Builder(this)
+                .setTitle(ui.getString(R.string.quick_start)).setMessage(ui.getString(R.string.instructions))
+                .setPositiveButton(ui.getString(R.string.close), null).show());
+        item(help, ui.getString(R.string.about), true, this::about);
+        item(help, ui.getString(R.string.accuracy), idle, () -> openWebsite("#transcription-accuracy"));
+        item(help, ui.getString(R.string.updates), idle, () -> openWebsite("/releases/latest"));
+        item(help, ui.getString(R.string.report), idle, () -> openWebsite("/issues/new"));
+        popup.show();
+    }
+
+    private void skip(int direction) {
+        if (player != null) player.skip(direction * settings.skip() * 1000);
+    }
+
+    private void jump(boolean next) {
+        if (player == null) return;
+        int target = Transcript.adjacent(segments, player.position(), next);
+        if (target >= 0) player.playAt(target);
+    }
+
+    private void openWebsite(String suffix) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY + suffix)));
+        } catch (android.content.ActivityNotFoundException ignored) {
+            toast(R.string.no_browser);
+        }
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return "";
+        }
+    }
+
+    // Android 13+ uses the platform dispatcher registered in onCreate. Older versions enter here.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { back(); }
+
+    private void back() {
+        if (search.visible()) search.hide();
+        else if (saving) toast(R.string.saving);
+        else if (job != null) {
+            if (!job.source.isStopped()) {
+                var current = job;
+                new AlertDialog.Builder(this).setTitle(ui.getString(job.live ? R.string.stop : R.string.cancel))
+                        .setMessage(ui.getString(R.string.stop_first))
+                        .setPositiveButton(ui.getString(job.live ? R.string.stop : R.string.cancel),
+                                (d, i) -> { if (job == current) stop(); })
+                        .setNegativeButton(ui.getString(R.string.dismiss), null).show();
+            }
+        } else protect(false, this::finish);
     }
 
     private void about() {
@@ -472,7 +673,7 @@ public final class MainActivity extends Activity {
         } catch (IOException e) {
             text.append(ui.getString(R.string.no_credits));
         }
-        new AlertDialog.Builder(this).setTitle(R.string.app_name).setMessage(text)
+        new AlertDialog.Builder(this).setTitle(ui.getString(R.string.app_name) + " " + version()).setMessage(text)
                 .setPositiveButton(ui.getString(R.string.close), null).show();
     }
 
@@ -488,6 +689,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         closePlayer();
+        if (liveClip != null) liveClip.close();
         if (preview != null) preview.close();
         if (previewDialog != null) previewDialog.dismiss();
         if (job != null) job.source.stop();
@@ -499,14 +701,16 @@ public final class MainActivity extends Activity {
     private final class Job implements Runnable, AudioSource.Sink {
         final AudioSource source = new AudioSource(this);
         final Uri uri;
+        final LiveAudio replay;
         final boolean live, diarize;
         SpeechEngine engine;
         LiveAudio recording;
         double duration;
 
-        Job(Uri uri, boolean diarize) {
+        Job(Uri uri, LiveAudio replay, boolean diarize) {
             this.uri = uri;
-            this.live = uri == null;
+            this.replay = replay;
+            this.live = uri == null && replay == null;
             this.diarize = diarize;
         }
 
@@ -518,29 +722,45 @@ public final class MainActivity extends Activity {
             try (SpeechEngine session = new SpeechEngine(getApplicationContext(), diarize, live)) {
                 engine = session;
                 if (live) recording = new LiveAudio(getCacheDir());
-                String name = live ? null : filename(uri);
+                String name = uri == null ? null : filename(uri);
                 ui(() -> {
                     if (source.isStopped()) return;
                     sourceName = name;
+                    sourceUri = uri;
                     messages(live ? R.string.listening : R.string.transcribing_file,
                             live ? R.string.waiting_for_speech : R.string.transcribing);
                 });
-                int rate = live ? source.microphone() : source.file(getApplicationContext(), uri);
+                int rate = live ? source.microphone(settings.microphone())
+                        : replay != null ? replay.replay(source, this) : source.file(getApplicationContext(), uri);
                 boolean cancel = !live && source.isStopped();
                 if (!cancel && duration > 0) samples(null, rate);
                 runOnUiThread(() -> {
-                    try (LiveAudio clip = recording) {
-                        if (job != this) return;
-                        if (!cancel && duration > 0) openPlayer(uri, live ? clip.finish() : null);
-                        finish(cancel ? R.string.cancelled : R.string.finished, 0);
+                    if (job != this) {
+                        if (recording != null) recording.close();
+                        return;
                     }
+                    if (replay != null) openPlayer(null, replay);
+                    else if (!cancel && duration > 0) {
+                        openPlayer(uri, recording);
+                        settings.recent.remember(uri, sourceName);
+                    } else if (recording != null) recording.close();
+                    finish(cancel ? R.string.cancelled : R.string.finished, 0);
                 });
             } catch (Exception | LinkageError e) {
-                if (recording != null) recording.close();
                 int reason = e instanceof AudioProblem problem ? problem.messageId
                         : engine == null ? R.string.models_failed
                         : live ? R.string.mic_unavailable : R.string.try_file;
-                ui(() -> finish(R.string.failed, reason));
+                runOnUiThread(() -> {
+                    if (job != this) {
+                        if (recording != null) recording.close();
+                        return;
+                    }
+                    // If capture was interrupted, preserve audio already received for export.
+                    if (replay != null) openPlayer(null, replay);
+                    else if (recording != null && duration > 0) openPlayer(null, recording);
+                    else if (recording != null) recording.close();
+                    finish(R.string.failed, reason);
+                });
             }
         }
 

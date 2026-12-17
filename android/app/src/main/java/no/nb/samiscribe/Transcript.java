@@ -38,7 +38,7 @@ final class Transcript {
                 vtt ? '.' : ',', millis % 1000);
     }
 
-    static int activeIndex(JSONArray parts, int millis) {
+    private static int firstAfter(JSONArray parts, int millis) {
         int left = 0, right = parts.length();
         while (left < right) {
             int middle = (left + right) >>> 1;
@@ -48,6 +48,19 @@ final class Transcript {
                 right = middle;
             }
         }
+        return left;
+    }
+
+    static int adjacent(JSONArray parts, int millis, boolean next) {
+        // From a pause between segments, previous means the last cue that finished.
+        int index = firstAfter(parts, millis);
+        if (!next) index -= activeIndex(parts, millis) >= 0 ? 2 : 1;
+        return index < 0 || index >= parts.length() ? -1
+                : (int) Math.round(parts.optJSONObject(index).optDouble("start") * 1000);
+    }
+
+    static int activeIndex(JSONArray parts, int millis) {
+        int left = firstAfter(parts, millis);
         if (left == 0 || millis >= Math.round(parts.optJSONObject(left - 1).optDouble("end") * 1000)) return -1;
         return left - 1;
     }

@@ -33,6 +33,7 @@ final class Playback implements AutoCloseable {
     private Context ui;
     private boolean ready, playing, seeking, dragging, closed;
     private int duration, current = -1;
+    private float speed = 1;
 
     Playback(View controls, Context ui, IntConsumer position, Runnable failure) {
         this.position = position;
@@ -165,12 +166,32 @@ final class Playback implements AutoCloseable {
             moveTo(ms < 0 || ms >= duration ? 0 : ms);
             if (!playing) {
                 media.start();
+                applySpeed();
                 playing = true;
                 button();
                 main.post(tick);
             }
         } catch (IllegalStateException e) {
             failed();
+        }
+    }
+
+    void skip(int offset) {
+        moveTo((int) Math.max(0, Math.min(duration, (long) Math.max(0, current) + offset)));
+    }
+
+    void speed(float rate) {
+        speed = rate;
+        // A non-zero PlaybackParams speed starts the player even while paused.
+        if (playing) applySpeed();
+    }
+
+    private void applySpeed() {
+        try {
+            media.setPlaybackParams(media.getPlaybackParams().setSpeed(speed).setPitch(1f));
+        } catch (IllegalArgumentException | IllegalStateException unsupported) {
+            android.widget.Toast.makeText(ui, ui.getString(R.string.speed_failed),
+                    android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -185,7 +206,8 @@ final class Playback implements AutoCloseable {
     private void display(int ms) {
         current = ms;
         seek.setProgress(Math.max(0, ms));
-        elapsed.setText(Transcript.clock(Math.max(0, ms) / 1000.) + " / " + Transcript.clock(duration / 1000.));
+        elapsed.setText(ui.getString(R.string.timer_pair, Transcript.clock(Math.max(0, ms) / 1000.),
+                Transcript.clock(duration / 1000.)));
         position.accept(ms);
     }
 

@@ -2,6 +2,9 @@
     <string name="app_name" translatable="false">Sámi Scribe</string>
     <string name="time_zero" translatable="false">00:00</string>
     <string name="subtitle" translatable="false">%1$s · %2$s</string>
+    <string name="setting_row" translatable="false">%1$s\n%2$s</string>
+    <string name="match_count" translatable="false">%1$d/%2$d</string>
+    <string name="timer_pair" translatable="false">%1$s / %2$s</string>
     <string name="language">Northern Sámi</string>
     <string name="privacy">On device</string>
     <string name="interface_language">App language</string>
@@ -26,9 +29,6 @@
     <string name="speakers_next">Speaker labels will be added to the next transcription.</string>
     <string name="too_long">Transcript too long to send at once. Save it as a file.</string>
     <string name="enable_mic">Allow microphone access in Settings to transcribe live speech.</string>
-    <string name="replace_title">Replace this transcript?</string>
-    <string name="keep">Copy or share it first if you want to keep it.</string>
-    <string name="replace">Replace</string>
     <string name="preparing">Preparing on-device models…</string>
     <string name="wait">Wait for “Listening” before speaking.</string>
     <string name="opening">Opening your audio file…</string>
@@ -64,10 +64,51 @@
     <string name="change">Choose another</string>
     <string name="playback_failed">Cannot play this audio.</string>
     <string name="save">Save transcript</string>
+    <string name="export">Export</string>
     <string name="txt">Plain text (.txt)</string>
     <string name="srt">SubRip subtitles (.srt)</string>
     <string name="vtt">WebVTT subtitles (.vtt)</string>
     <string name="json">Segments (.json)</string>
     <string name="saved">Transcript saved</string>
-    <string name="save_failed">Could not save the transcript.</string>
+    <string name="more">More options</string>
+    <string name="find">Find in transcript</string>
+    <string name="previous_match">Previous match</string>
+    <string name="next_match">Next match</string>
+    <string name="playback">Playback</string>
+    <string name="speed">Playback speed</string>
+    <string name="speed_failed">This device cannot play at that speed.</string>
+    <string name="follow">Follow playback</string>
+    <string name="previous_segment">Previous segment</string>
+    <string name="next_segment">Next segment</string>
+    <string name="skip_back">Back %1$d s</string>
+    <string name="skip_forward">Forward %1$d s</string>
+    <string name="again">Transcribe again</string>
+    <string name="export_wav">Save recording (.wav)</string>
+    <string name="recording_saved">Recording saved</string>
+    <string name="recent">Open recent</string>
+    <string name="clear_history">Clear list</string>
+    <string name="clear">New transcription</string>
+    <string name="settings">Settings</string>
+    <string name="remember">Remember recent files</string>
+    <string name="microphone">Preferred microphone</string>
+    <string name="system_default">System default</string>
+    <string name="builtin">Built-in microphone</string>
+    <string name="default_format">Default export format</string>
+    <string name="skip_interval">Skip interval</string>
+    <string name="help">Help</string>
+    <string name="quick_start">Using Sámi Scribe</string>
+    <string name="instructions">Choose Record or Import audio. Try WAV, MP3 or M4A. Turn on Speakers before you start.\n\nTap a timed segment to listen. Use Playback to change speed or skip. Find in transcript highlights matches.\n\nSave the text with the download icon. For live speech, save the WAV recording separately before leaving the app.</string>
+    <string name="accuracy">Models and accuracy ↗</string>
+    <string name="updates">Check for updates ↗</string>
+    <string name="report">Report an issue ↗</string>
+    <string name="no_browser">Could not open a browser.</string>
+    <string name="saving">Saving…</string>
+    <string name="export_failed">Could not save this file. Your session is still here.</string>
+    <string name="save_changes">Save before continuing?</string>
+    <string name="lose_both">Your transcript and recording will be lost. Save each file in turn to keep both.</string>
+    <string name="lose_audio">Your unsaved recording will be lost.</string>
+    <string name="lose_text">Your unsaved transcript will be lost.</string>
+    <string name="save_first">Save</string>
+    <string name="discard">Discard</string>
+    <string name="stop_first">Stop now to review and save the current session.</string>
 </resources>

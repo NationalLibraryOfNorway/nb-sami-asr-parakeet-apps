@@ -63,7 +63,44 @@ adb install -r SamiScribe-0.3.1-Android.apk
   temporary audio file with its name removed before any samples are written.
   Android frees the audio when the session is replaced or the app closes.
   If storage runs out, transcription can continue without replay.
-* Tap the **info** button beside the globe for model credits and licenses.
+
+## Android 0.4.0 menu
+
+These options are available when building the 0.4.0 source. The signed 0.3.1
+download above still uses the **info** button for credits.
+
+Tap **⋮** beside the globe. This menu stays visible while you scroll through a
+long recording. Unavailable commands become active when an audio file or
+finished transcript is available.
+
+* **Find in transcript** searches the displayed text without regard to case.
+  The arrows jump between matches. Use **×** to return to the transcript.
+* **Playback** lets you jump to adjacent timestamped segments, skip backward
+  or forward, and change the speed from 0.5× to 2×. Turn off **Follow playback**
+  to read elsewhere while the current segment stays highlighted.
+* **Transcribe again** runs the current file or microphone recording through
+  the models with the current speaker setting. To start over with a blank
+  screen, use **New transcription**.
+* **Save transcript** uses your preferred format. The download icon offers
+  all four transcript formats. After recording, tap the download icon or
+  **⋮** and choose **Save recording (.wav)** to keep the microphone audio
+  as a separate mono PCM file, even if no speech was detected.
+* **Settings** remembers the app language, preferred microphone, timestamps,
+  speakers, default export format, playback speed, automatic scrolling and
+  skip interval (5, 10, 15 or 30 seconds). If a preferred microphone is
+  disconnected, the system chooses an available microphone.
+* **Remember recent files** starts off. Enable it in Settings to use
+  **Open recent** for up to ten imported documents. Android must allow
+  continued access to the document. Clear the list or switch this setting off
+  to remove saved references and release persistent permissions.
+* **Help** includes the quick guide, model information, version and licenses.
+  Links marked ↗ open GitHub in your browser and may require signing in.
+
+**Back** offers to stop an active transcription for review. Before leaving or
+replacing unsaved work you can **Save**, **Discard** or **Cancel**. If both text
+and microphone audio need saving, Android asks where to save each file.
+Cancelling either picker keeps the session open. Android can still stop a
+background app without warning, so save important work before switching apps.
 
 ## Build from source
 
@@ -95,8 +132,9 @@ a different key cannot update the supplied test APK in place.
 This optional instrumentation test runs a local speech file through Android
 decoding, the streaming Rust engine and Nemotron. It checks interim results,
 nonempty final text, segment times, speaker labels, replay duration, subtitle
-syntax, JSON output and highlight boundaries. Use an audible clip of
-at least 10 seconds. The fixture is included only in the test APK.
+syntax, JSON output, WAV export, replay sample fidelity and segment navigation.
+Use an audible clip of at least 10 seconds. The fixture is included only in the
+test APK.
 
 From this directory with one unlocked emulator or test phone attached, run
 

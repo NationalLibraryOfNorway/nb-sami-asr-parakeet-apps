@@ -10,6 +10,8 @@ import android.os.SystemClock;
 import org.json.JSONArray;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -91,13 +93,49 @@ public final class LiveSmoke extends Instrumentation {
         MediaPlayer player = new MediaPlayer();
         try {
             player.setDataSource(recording.finish());
-            recording.close(); // Match the activity's handoff to Android's player.
             player.prepare();
+            File exported = new File(getTargetContext().getCacheDir(), "check.wav");
+            try {
+                try (var stream = new FileOutputStream(exported)) {
+                    recording.export(stream);
+                }
+                checkWave(exported, recording);
+            } finally {
+                exported.delete();
+            }
             if (Math.abs(player.getDuration() - duration * 1000) > 10) {
                 throw new AssertionError("Wrong replay length");
             }
         } finally {
             player.release();
+        }
+    }
+
+    private void checkWave(File exported, LiveAudio recording) throws Exception {
+        try (var file = new RandomAccessFile(exported, "r")) {
+            if (file.readInt() != 0x52494646 || Integer.reverseBytes(file.readInt()) != file.length() - 8
+                    || file.readInt() != 0x57415645) throw new AssertionError("Invalid RIFF/WAV");
+            file.seek(24);
+            int sampleRate = Integer.reverseBytes(file.readInt());
+            file.seek(40);
+            int size = Integer.reverseBytes(file.readInt());
+            if (size != file.length() - 44 || Math.abs(size / (2.0 * sampleRate) - duration) > .001) {
+                throw new AssertionError("Wrong WAV duration");
+            }
+            // Re-transcription must receive the original PCM without changing the saved WAV.
+            var sink = new AudioSource.Sink() {
+                @Override public void level(float peak, double seconds) {}
+                @Override public void samples(float[] pcm, int rate) throws Exception {
+                    if (rate != sampleRate) throw new AssertionError("Replay sample rate changed");
+                    for (float sample : pcm) {
+                        if (Math.round(sample * 32768) != Short.reverseBytes(file.readShort())) {
+                            throw new AssertionError("Replay differs from saved waveform");
+                        }
+                    }
+                }
+            };
+            recording.replay(new AudioSource(sink), sink);
+            if (file.getFilePointer() != file.length()) throw new AssertionError("Short replay");
         }
     }
 
@@ -117,6 +155,12 @@ public final class LiveSmoke extends Instrumentation {
         if (Transcript.activeIndex(adjacent, 999) != -1 || Transcript.activeIndex(adjacent, 1000) != 0
                 || Transcript.activeIndex(adjacent, 2000) != 1 || Transcript.activeIndex(adjacent, 3000) != -1) {
             throw new AssertionError("Cue boundary mismatch");
+        }
+        var gapped = new JSONArray("[{start:1,end:2},{start:3,end:4}]");
+        if (Transcript.adjacent(gapped, 0, true) != 1000 || Transcript.adjacent(gapped, 1800, true) != 3000
+                || Transcript.adjacent(gapped, 2000, false) != 1000 || Transcript.adjacent(gapped, 3000, false) != 1000
+                || Transcript.adjacent(gapped, 3000, true) != -1 || Transcript.adjacent(gapped, 1500, false) != -1) {
+            throw new AssertionError("Segment navigation mismatch");
         }
     }
 }

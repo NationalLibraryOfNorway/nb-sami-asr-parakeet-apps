@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -64,6 +65,42 @@ final class LiveAudio implements AutoCloseable {
             close();
             return null;
         }
+    }
+
+    // A positional read leaves the current playback position on the shared FD untouched.
+    void export(OutputStream output) throws IOException {
+        var file = audio.getChannel();
+        var data = ByteBuffer.allocate(64 * 1024);
+        for (long offset = 0, size = file.size(); offset < size;) {
+            data.clear();
+            int count = file.read(data, offset);
+            if (count < 1) throw new IOException("Incomplete recording");
+            output.write(data.array(), 0, count);
+            offset += count;
+        }
+    }
+
+    int replay(AudioSource source, AudioSource.Sink sink) throws Exception {
+        var file = audio.getChannel();
+        var data = ByteBuffer.allocate(2 * rate).order(ByteOrder.LITTLE_ENDIAN);
+        for (long offset = 44, size = file.size(); offset < size && !source.isStopped();) {
+            data.clear().limit((int) Math.min(data.capacity(), size - offset));
+            while (data.hasRemaining()) {
+                int count = file.read(data, offset);
+                if (count < 1) throw new IOException("Incomplete recording");
+                offset += count;
+            }
+            data.flip();
+            float[] samples = new float[data.remaining() / 2];
+            float peak = 0;
+            for (int i = 0; i < samples.length; ++i) {
+                samples[i] = data.getShort() / 32768f;
+                peak = Math.max(peak, Math.abs(samples[i]));
+            }
+            sink.samples(samples, rate);
+            sink.level(peak, (offset - 44) / (2. * rate));
+        }
+        return rate;
     }
 
     @Override public void close() {

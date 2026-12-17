@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingHorizontal="8dp" android:background="@drawable/card">
+    <EditText android:id="@+id/query" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:hint="@string/find" android:textSize="16sp"
+        android:inputType="textNoSuggestions" android:imeOptions="actionSearch|flagNoPersonalizedLearning"
+        android:importantForAutofill="no" android:singleLine="true"
+        android:saveEnabled="false" android:minHeight="48dp"/>
+    <TextView android:id="@+id/matches" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="13sp" android:textColor="@color/muted" android:accessibilityLiveRegion="polite"/>
+    <ImageButton android:id="@+id/previous" style="@style/Tool" android:src="@drawable/up"
+        android:contentDescription="@string/previous_match"/>
+    <ImageButton android:id="@+id/next" style="@style/Tool" android:src="@drawable/down"
+        android:contentDescription="@string/next_match"/>
+    <ImageButton android:id="@+id/close_search" style="@style/Tool" android:src="@drawable/close"
+        android:contentDescription="@string/close"/>
+</LinearLayout>

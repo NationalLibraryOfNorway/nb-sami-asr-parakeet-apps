@@ -2,6 +2,7 @@ package no.nb.samiscribe;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaCodec;
@@ -36,7 +37,7 @@ final class AudioSource {
     boolean isStopped() { return stopped.get(); }
 
     @SuppressLint("MissingPermission") // The activity requests RECORD_AUDIO before starting this worker.
-    int microphone() throws Exception {
+    int microphone(AudioDeviceInfo preferred) throws Exception {
         if (stopped.get()) return RATE;
         final int channels = AudioFormat.CHANNEL_IN_MONO;
         final int format = AudioFormat.ENCODING_PCM_16BIT;
@@ -45,6 +46,11 @@ final class AudioSource {
         AudioRecord mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 RATE, channels, format, Math.max(minimum * 2, RATE));
         if (mic.getState() != AudioRecord.STATE_INITIALIZED) {
+            mic.release();
+            throw new AudioProblem(R.string.mic_unavailable);
+        }
+
+        if (preferred != null && !mic.setPreferredDevice(preferred)) {
             mic.release();
             throw new AudioProblem(R.string.mic_unavailable);
         }
