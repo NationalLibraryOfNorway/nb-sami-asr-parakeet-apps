@@ -34,11 +34,7 @@
 "empty" = "Bádde jiena dahje raba jietnafiilla, de oainnát teavstta dás.";
 
 /* Confirmations and permissions */
-"replaceTitle" = "Háliidatgo buhttet dálá teavstta?";
-"replace" = "Buhtte";
-"keepFirst" = "Máŋge dahje juoge teavstta vuos jos háliidat dan vurket.";
-"clearTitle" = "Háliidatgo sihkkut teavstta?";
-"clear" = "Sihko";
+"keepFirst" = "Bargu maid it leat vurken, láhppo. Vurke kopiija Fiillaide.";
 "permissionTitle" = "Appas ii leat lohpi geavahit mikrofovnna";
 "settings" = "Heivehusat";
 "permissionHelp" = "Divtte appa geavahit mikrofovnna heivehusain vai sáhtát báddet jiena.";
@@ -62,7 +58,7 @@
 
 /* About */
 "localTitle" = "Transkripšuvdna dán ovttadagas";
-"localHelp" = "Jietna báhcá du iPhonii. Máŋge dahje juoge teavstta ovdal go heaittihat appa. Bádden bisána go appa manná duogážii.";
+"localHelp" = "Hupman dovddastuvvo du iPhonas. Bádden bisána go guođát appa. Vurke teavstta ja báddosa Fiillaide ovdal go gidde appa.";
 "liveHelp" = "Sámi Scribe ođasmahttá teavstta oasážis oasážii. Sánit ja hállit sáhttet rievdat go hálat.";
 "models" = "Modeallat";
 "parakeet" = "NbAiLab Northern Sámi Parakeet rievdada hállama teakstan.";
@@ -89,3 +85,39 @@
 "srt" = "Vuolleteavsttat · SRT";
 "vtt" = "Vuolleteavsttat · WebVTT";
 "json" = "Oasit · JSON";
+
+/* More and preferences */
+"more" = "Eanet";
+"general" = "Oppalaččat";
+"format" = "Standárdaformáhta";
+"defaults" = "Transkripšuvnna standárdaheivehusat";
+"systemDefault" = "Vuogádaga standárda";
+"builtIn" = "Sisahuksejuvvon mikrofovdna";
+"remember" = "Muitte maŋimuš fiillaid";
+"forget" = "Sihko listtu";
+"recent" = "Raba maŋimuš fiillaid";
+"playback" = "Čuojaheapmi";
+"speed" = "Čuojaheami leaktu";
+"follow" = "Čuovo čuojaheami";
+"skipInterval" = "Njuikema guhkkodat";
+"skipBack" = "%d sekundda maŋos";
+"skipAhead" = "%d sekundda ovddos";
+"previousSegment" = "Ovddit oassi";
+"nextSegment" = "Čuovvovaš oassi";
+"find" = "Oza teavsttas";
+"findNext" = "Čuovvovaš gávdnos";
+"findPrevious" = "Ovddit gávdnos";
+"new" = "Ođđa transkripšuvdna";
+"again" = "Čále ođđasit";
+"saveText" = "Vurke teavstta";
+"saveAudio" = "Vurke báddosa · WAV";
+"saveBoth" = "Vurke goappašiid";
+"unsaved" = "Háliidatgo vurket ovdal go joatkkát?";
+"discard" = "Bálkes";
+"help" = "Veahkki ja appa birra";
+"version" = "Veršuvdna";
+"updates" = "Oza ođasmahtimiid";
+"accuracy" = "Transkripšuvnna dárkilvuohta";
+"issue" = "Dieđit meattáhusa";
+"reviewHelp" = "Deaddil áigemearkka oasi vai gulat jiena. Deaddil leavttu vai sáhtát njuiket osiid gaskkas dahje rievdadit leavttu. Vállje Eanet jos háliidat ohcat dahje vurket.";
+"formats" = "Raba jietnafiillaid maid iOS doarju, omd. WAV, M4A dahje MP3. Vurke teavstta TXT-, SRT-, WebVTT- dahje JSON-formáhtas. Báddosa sáhtát vurket WAV-formáhtas.";

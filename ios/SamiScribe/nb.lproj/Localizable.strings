@@ -34,11 +34,7 @@
 "empty" = "Ta opp tale eller importer en lydfil for å se transkripsjonen her.";
 
 /* Confirmations and permissions */
-"replaceTitle" = "Erstatte denne transkripsjonen?";
-"replace" = "Erstatt";
-"keepFirst" = "Kopier eller del den først hvis du vil ta vare på den.";
-"clearTitle" = "Slette transkripsjonen?";
-"clear" = "Slett";
+"keepFirst" = "Ulagret arbeid går tapt. Lagre i Filer for å beholde en kopi.";
 "permissionTitle" = "Appen har ikke tilgang til mikrofonen";
 "settings" = "Innstillinger";
 "permissionHelp" = "Gi appen tilgang til mikrofonen i Innstillinger for å transkribere direkte.";
@@ -62,7 +58,7 @@
 
 /* About */
 "localTitle" = "Transkripsjon på enheten";
-"localHelp" = "Lyden blir på iPhonen din. Kopier eller del transkripsjonen før du lukker appen. Opptaket stopper når appen går i bakgrunnen.";
+"localHelp" = "Talegjenkjenningen skjer på iPhonen din. Opptaket stopper når du forlater appen. Lagre transkripsjonen og opptaket i Filer før du lukker appen.";
 "liveHelp" = "Sámi Scribe oppdaterer teksten litt etter litt. Ord og talernumre kan endre seg mens du snakker.";
 "models" = "Modeller";
 "parakeet" = "NbAiLab Northern Sámi Parakeet gjør tale om til tekst.";
@@ -89,3 +85,39 @@
 "srt" = "Undertekster · SRT";
 "vtt" = "Undertekster · WebVTT";
 "json" = "Segmenter · JSON";
+
+/* More and preferences */
+"more" = "Mer";
+"general" = "Generelt";
+"format" = "Standardformat for eksport";
+"defaults" = "Standardvalg for transkripsjon";
+"systemDefault" = "Systemstandard";
+"builtIn" = "Innebygd mikrofon";
+"remember" = "Husk nylige filer";
+"forget" = "Tøm listen over nylige filer";
+"recent" = "Åpne nylig brukte";
+"playback" = "Avspilling";
+"speed" = "Avspillingshastighet";
+"follow" = "Følg avspillingen";
+"skipInterval" = "Hopplengde";
+"skipBack" = "%d sekunder tilbake";
+"skipAhead" = "%d sekunder fram";
+"previousSegment" = "Forrige segment";
+"nextSegment" = "Neste segment";
+"find" = "Søk i transkripsjonen";
+"findNext" = "Neste treff";
+"findPrevious" = "Forrige treff";
+"new" = "Ny transkripsjon";
+"again" = "Transkriber på nytt";
+"saveText" = "Lagre transkripsjon";
+"saveAudio" = "Lagre opptak · WAV";
+"saveBoth" = "Lagre begge";
+"unsaved" = "Lagre før du fortsetter?";
+"discard" = "Forkast";
+"help" = "Hjelp og om appen";
+"version" = "Versjon";
+"updates" = "Se etter oppdateringer";
+"accuracy" = "Treffsikkerhet";
+"issue" = "Meld fra om en feil";
+"reviewHelp" = "Trykk på et segment med tidsstempel for å lytte. Trykk på hastigheten ved spilleren for å hoppe mellom segmenter eller endre hastighet. Bruk Mer for å søke eller lagre.";
+"formats" = "Importer lyd som støttes av iOS, for eksempel WAV, M4A eller MP3. Eksporter transkripsjoner som TXT, SRT, WebVTT eller JSON. Opptak kan lagres som WAV.";

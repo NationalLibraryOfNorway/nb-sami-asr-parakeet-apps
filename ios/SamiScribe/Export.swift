@@ -54,25 +54,58 @@ enum TranscriptFormat: String, CaseIterable {
     }
 }
 
+enum Transition: Equatable {
+    case clear, select(URL), record, transcribeAgain
+}
+
 /// The native Files picker keeps the exact subtitle extension even on a
 /// device without an installed app declaring a UTI for SRT or WebVTT.
-struct TranscriptExport: Identifiable {
+struct SessionExport: Identifiable {
     let id = UUID()
-    private let files: SessionFiles
-    let url: URL
+    private let files: SessionFiles?
+    let urls: [URL]
+    let followUp: Transition?
+    var hasTranscript: Bool { files != nil }
+    let hasAudio: Bool
 
-    init(_ data: Data, name: String, format: TranscriptFormat) throws {
-        files = try SessionFiles()
-        url = files.file(name + "." + format.rawValue)
+    init(recording audio: ReviewAudio, followUp: Transition?) {
+        files = nil
+        hasAudio = true
+        urls = [audio.url]
+        self.followUp = followUp
+    }
+
+    init(_ data: Data, name: String, format: TranscriptFormat, recording: ReviewAudio?, followUp: Transition?) throws {
+        let directory = try SessionFiles()
+        files = directory
+        let url = directory.file(name + "." + format.rawValue)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        hasAudio = recording != nil
+        urls = recording.map { [url, $0.url] } ?? [url]
+        self.followUp = followUp
     }
 }
 
 struct SaveTranscript: UIViewControllerRepresentable {
-    let export: TranscriptExport
+    let export: SessionExport
+    let didSave: () -> Void
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let didSave: () -> Void
+        init(_ didSave: @escaping () -> Void) { self.didSave = didSave }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            // Files can return a single destination for a multi-item export.
+            if !urls.isEmpty { didSave() }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(didSave) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [export.url], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: export.urls, asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
     }
 
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}

@@ -62,9 +62,19 @@ The scripts honor `SAMI_MODELS` and `CARGO_TARGET_DIR` for alternative model and
 
 ## Review and export
 
-- **Timestamps** are on by default. Tap a timed segment to listen from that point. Playback continues into the following segments, highlighting the current one and scrolling it into view. Use the bottom bar to play from the beginning, pause, resume or seek.
-- After either file or live transcription, tap the [Export icon](../assets/screenshots/iphone-export.png) (a document with a downward arrow) beside the transcript. Select a format and save to Files. **TXT** follows both display switches, as do Copy and Share. **SRT** and **WebVTT** preserve subtitle timings even with timestamps hidden. **JSON** includes each segment’s start and end in seconds. All formats respect the speaker switch.
-- Save the transcript before clearing, replacing it or closing the app. Live replay uses a protected temporary audio file in the app’s private storage, about 2 MB per minute. Clearing or replacing a session removes the replay. If the system closes the app unexpectedly, the next launch removes any leftover temporary files.
+The following controls are in the 0.4.0 source build. The downloads above are for 0.3.1.
+
+- **Timestamps** are on by default. Tap a timed segment to listen from that point. The current segment is highlighted as playback continues. Use the player to restart, pause, resume or seek.
+- Tap the speed beside the player or choose **More (…) → Playback**. Jump to the previous or next segment, skip by the configured number of seconds or select a speed from 0.5× to 2×. Turn off **Follow playback** to read elsewhere without automatic scrolling.
+- Choose **More → Find in transcript** after transcription. Search ignores case. Use the arrows to cycle through highlighted matches. While search is open, scrolling follows the selected match.
+- Choose **More → Save transcript** to save in the default format. The download icon lets you choose any format. **TXT** follows both display switches, as do Copy and Share. **SRT** and **WebVTT** preserve subtitle timings even with timestamps hidden. **JSON** includes each segment’s start and end in seconds. All formats respect the speaker switch.
+- Choose **Save recording · WAV** from More or the export menu to save 16 kHz, 16-bit mono PCM to Files, even if no speech was detected. **Transcribe again** runs the current audio through file transcription with the current speaker setting. This works for both imported files and live recordings.
+- **New transcription** clears the current session. Before clearing, replacing or reprocessing unsaved work, choose Save, Discard or Cancel. **Save both** copies the transcript and recording to a single folder in Files. Cancelling leaves the current session intact.
+- **More → Settings** stores language, default export format, timestamps, speaker labels, playback speed, follow mode and skip interval. The main switches override the defaults for the session. Choose **System default** or **Built-in microphone** for your next recording.
+- **Remember recent files** is off by default. Enabling it keeps the names and file access bookmarks for up to ten imports on the phone. Choose **More → Open Recent** to reopen a file. Clear the list or switch it off to remove those bookmarks. The originals are unaffected.
+- **More → Help and About** includes model credits, version information and links to accuracy results, releases and issue reporting.
+
+Save work before leaving the app. iOS can terminate a background app without a confirmation dialog. Live review uses a protected temporary WAV file, about 2 MB per minute. Clearing or replacing a session removes the replay. On launch the app removes temporary files from interrupted sessions.
 
 ## Reproduce the simulator checks
 
@@ -76,4 +86,4 @@ ios/test-simulator.sh "$SIMULATOR_ID" \
   "$TWO_SPEAKER_WAV"
 ```
 
-The script installs the Debug build and writes the fixture and test output in the app’s simulator container. It checks that all four languages produce the same words, timestamps and speaker numbers with localized speaker labels. It also checks plain text with both switches off, live replay with both switches on, player duration, and all four export formats including subtitle timing. Replay feeds the microphone queue without accessing a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.
+The script installs the Debug build and writes the fixture and test output in the app’s simulator container. It checks that all four languages produce the same words, timestamps and speaker numbers with localized speaker labels. It also checks plain text with both switches off, live replay with both switches on, player duration, all four transcript formats including subtitle timing, and the live WAV sample format and duration. Replay feeds the microphone queue without accessing a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.

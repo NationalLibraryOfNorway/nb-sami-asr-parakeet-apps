@@ -16,7 +16,7 @@ check_transcript() {
     language=$1
     label=$2
     shift 2
-    for file in result.txt review.txt export.txt export.json export.vtt export.srt; do
+    for file in result.txt review.txt export.txt export.json export.vtt export.srt export.wav; do
         : > "$docs/$file"
     done
     xcrun simctl launch --terminate-running-process "$id" "$bundle" -testAudio -interfaceLanguage "$language" "$@"
@@ -29,7 +29,7 @@ check_transcript() {
     cat "$docs/result.txt"
     echo
     if grep -q "^ERROR " "$docs/result.txt"; then exit 1; fi
-    python3 - "$docs" "$1" "$label" <<'PYTEST'
+    python3 - "$docs" "$1" "$label" "${2:-}" <<'PYTEST'
 import html
 import json
 from pathlib import Path
@@ -40,6 +40,13 @@ docs, plain, label = Path(sys.argv[1]), sys.argv[2] == "-plain", sys.argv[3]
 with wave.open(str(docs/"test.wav")) as audio:
     duration = audio.getnframes() / audio.getframerate()
 assert abs(float((docs/"review.txt").read_text()) - duration) < 0.1
+if sys.argv[4] == "-testLive":
+    with wave.open(str(docs/"export.wav")) as audio:
+        assert (audio.getnchannels(),audio.getsampwidth(),audio.getframerate()) == (1, 2, 16000)
+        assert abs(audio.getnframes() / audio.getframerate() - duration) < 0.1
+        assert any(audio.readframes(audio.getnframes()))
+else:
+    assert not (docs/"export.wav").stat().st_size
 assert (docs/"export.txt").read_bytes() == (docs/"result.txt").read_bytes()
 segments = json.loads((docs/"export.json").read_text())
 assert len(segments) >= 2 and all(s["text"] and not s["partial"] for s in segments)

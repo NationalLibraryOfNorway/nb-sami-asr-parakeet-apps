@@ -12,10 +12,12 @@ func clockText(_ value: Double) -> String {
 final class Recorder {
     enum Phase { case ready, preview, requesting, opening, live, file, stopping, done, cancelled }
     private(set) var playback: Playback?
-    var timestamps = true
-    var speakers = false
+    var timestamps = UserDefaults.standard.object(forKey: "defaultTimestamps") as? Bool ?? true
+    var speakers = UserDefaults.standard.bool(forKey: "defaultSpeakers")
     var failure: RecordingError?
     var permissionDenied = false
+    var transcriptSaved = false
+    var recordingSaved = false
 
     private(set) var phase: Phase = .ready
     private enum InputName {
@@ -68,6 +70,8 @@ final class Recorder {
         catch { failure = .playbackError }
     }
 
+    var hasRecording: Bool { playback?.audio.isRecording == true }
+
     var hasSelectedFile: Bool {
         if case .file = inputName { return playback != nil }
         return false
@@ -80,6 +84,8 @@ final class Recorder {
         phase = .ready
         inputName = nil
         segments.removeAll()
+        transcriptSaved = false
+        recordingSaved = false
         elapsed = 0
         duration = nil
         detectedSpeakers = false
@@ -110,23 +116,30 @@ final class Recorder {
         }
     }
 
-    func select(_ url: URL) {
-        guard !busy else { return }
+    @discardableResult
+    func select(_ url: URL) -> Bool {
+        guard !busy else { return false }
         do {
             let preview = try Playback(ReviewAudio(file: url))
             clear()
             playback = preview
             inputName = .file(url.lastPathComponent)
             phase = .preview
-        } catch { failure = error as? RecordingError ?? .fileAccess }
+            return true
+        } catch {
+            failure = error as? RecordingError ?? .fileAccess
+            return false
+        }
     }
 
     func transcribe() {
-        guard !busy, hasSelectedFile, let file = playback else { return }
+        guard !busy, let file = playback, let name = inputName else { return }
         file.pause()
         file.segments = []
         file.seek(0)
-        start(.file(file.audio), name: .file(file.audio.url.lastPathComponent))
+        let alreadySaved = recordingSaved
+        start(.file(file.audio), name: name)
+        recordingSaved = alreadySaved
         playback = file
     }
 
@@ -198,6 +211,11 @@ final class Recorder {
                 for format in TranscriptFormat.allCases {
                     let path = URL.documentsDirectory.appending(path: "export." + format.rawValue)
                     try? exportData(format, in: language).write(to: path, options: .atomic)
+                }
+                if let audio = playback?.audio, audio.isRecording {
+                    let path = URL.documentsDirectory.appending(path: "export.wav")
+                    try? FileManager.default.removeItem(at: path)
+                    try? FileManager.default.copyItem(at: audio.url, to: path)
                 }
                 let ready = playback?.duration ?? 0
                 let review = URL.documentsDirectory.appending(path: "review.txt")

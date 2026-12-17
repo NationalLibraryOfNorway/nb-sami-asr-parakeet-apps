@@ -27,6 +27,7 @@ final class ReviewAudio {
     let url: URL
     private let scoped: Bool
     private let owner: SessionFiles?
+    var isRecording: Bool { owner != nil }
 
     init(file: URL) {
         url = file
@@ -35,7 +36,8 @@ final class ReviewAudio {
     }
 
     init(recording: SessionFiles) {
-        url = recording.file("session.caf")
+        // One protected PCM WAV serves both on-device playback and export.
+        url = recording.file("SamiScribe.wav")
         scoped = false
         owner = recording
     }
@@ -54,7 +56,8 @@ final class LiveArchive {
             AVSampleRateKey: 16_000,
             AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
         ]
         file = try AVAudioFile(forWriting: audio.url, settings: settings)
     }
@@ -82,9 +85,24 @@ final class Playback {
     private var ticker: Task<Void, Never>?
     var duration: Double { player.duration }
 
+    func setSpeed(_ speed: Double) {
+        player.rate = Float(speed)
+    }
+
+    /// The preceding cue in a silent gap is still a valid jump target.
+    func adjacent(_ direction: Int) -> Double? {
+        if direction < 0 {
+            let end = activeIndex ?? segments.endIndex
+            return segments[..<end].last(where: { $0.start < position })?.start
+        }
+        return segments.first(where: { $0.start > position + 0.001 })?.start
+    }
+
     init(_ audio: ReviewAudio) throws {
         self.audio = audio
         player = try AVAudioPlayer(contentsOf: audio.url)
+        player.enableRate = true
+        player.rate = Float(UserDefaults.standard.object(forKey: "playbackSpeed") as? Double ?? 1)
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-silentPlayback") { player.volume = 0 }
         #endif

@@ -30,10 +30,18 @@ private struct Studio: View {
     @State private var importing = false
     @State private var showingInfo = false
     @State private var copied = false
-    @State private var confirmingClear = false
-    @State private var replacing = false
-    @State private var pendingURL: URL?
-    @State private var export: TranscriptExport?
+    @AppStorage("defaultTimestamps") private var defaultTimestamps = true
+    @AppStorage("defaultSpeakers") private var defaultSpeakers = false
+    @AppStorage("exportFormat") private var format: TranscriptFormat = .txt
+    @AppStorage("playbackSpeed") private var speed = 1.0
+    @AppStorage("followPlayback") private var follow = true
+    @State private var recent = RecentFiles()
+    @State private var showingSettings = false
+    @State private var searching = false
+    @State private var search = TranscriptSearch()
+    @State private var export: SessionExport?
+    @State private var confirming = false
+    @State private var pending: Transition?
 
     private var preview: Bool {
         !recorder.busy && recorder.hasSelectedFile && recorder.segments.isEmpty
@@ -45,9 +53,11 @@ private struct Studio: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    sourceCard
-                    controls
-                    transcriptHeader
+                    if !searching {
+                        sourceCard
+                        controls
+                        transcriptHeader
+                    }
                     if recorder.segments.isEmpty {
                         emptyTranscript
                     } else {
@@ -64,8 +74,14 @@ private struct Studio: View {
                 if recorder.phase == .live { reader.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: recorder.playback?.activeIndex) {
-                if let index = recorder.playback?.activeIndex {
+                if follow && !searching, let index = recorder.playback?.activeIndex {
                     withAnimation(.easeOut(duration: 0.18)) { reader.scrollTo(index) }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: search.selected) { old, new in
+                if let hit = new ?? old, recorder.segments.indices.contains(hit.index) {
+                    reader.scrollTo(hit.index, anchor: .top)
                 }
             }
         }
@@ -78,6 +94,10 @@ private struct Studio: View {
                 .padding(.top, 12)
                 .padding(.bottom, 8)
                 .frame(maxWidth: 680)
+            if searching {
+                FindBar(language: language, segments: recorder.segments, search: $search, close: closeSearch)
+                    .padding(.horizontal, 20).padding(.bottom, 8)
+            }
             workspace
         }
         .background(Palette.paper)
@@ -94,19 +114,26 @@ private struct Studio: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-            do { begin(try result.get()) }
-            catch { recorder.failure = error as? RecordingError ?? .fileAccess }
+            do { request(.select(try result.get())) }
+            catch { recorder.failure = .fileAccess }
         }
-        .sheet(item: $export) { SaveTranscript(export: $0) }
+        .sheet(item: $export) { item in
+            SaveTranscript(export: item) {
+                if item.hasTranscript { recorder.transcriptSaved = true }
+                if item.hasAudio { recorder.recordingSaved = true }
+                if let action = item.followUp { perform(action) }
+            }
+        }
         .sheet(isPresented: $showingInfo) { Information(language: language) }
-        .alert(language["replaceTitle"], isPresented: $replacing) {
-            Button(language["replace"], role: .destructive) { begin(pendingURL, confirmed: true) }
-            Button(language["cancel"], role: .cancel) { pendingURL = nil }
+        .sheet(isPresented: $showingSettings) { Preferences(recent: recent) }
+        .onChange(of: defaultTimestamps) { recorder.timestamps = defaultTimestamps }
+        .onChange(of: defaultSpeakers) { recorder.speakers = defaultSpeakers }
+        .onChange(of: speed) { recorder.playback?.setSpeed(speed) }
+        .alert(language["unsaved"], isPresented: $confirming) {
+            Button(saveLabel) { proceed(saving: true) }
+            Button(language["discard"], role: .destructive) { proceed(saving: false) }
+            Button(language["cancel"], role: .cancel) { pending = nil }
         } message: { Text(language["keepFirst"]) }
-        .alert(language["clearTitle"], isPresented: $confirmingClear) {
-            Button(language["clear"], role: .destructive) { recorder.clear() }
-            Button(language["cancel"], role: .cancel) {}
-        }
         .alert(language["permissionTitle"], isPresented: $recorder.permissionDenied) {
             Button(language["settings"]) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -166,15 +193,118 @@ private struct Studio: View {
         .environment(\.locale, Locale(identifier: language.rawValue))
     }
 
-    private func begin(_ url: URL?, confirmed: Bool = false) {
-        if !confirmed && !recorder.segments.isEmpty {
-            pendingURL = url
-            replacing = true
-            return
+    private var needsText: Bool { !recorder.segments.isEmpty && !recorder.transcriptSaved }
+    private var needsAudio: Bool {
+        pending != .transcribeAgain && recorder.hasRecording && !recorder.recordingSaved
+    }
+
+    private var saveLabel: String {
+        if needsAudio && needsText { return language["saveBoth"] }
+        return language[needsAudio ? "saveAudio" : "saveText"]
+    }
+
+    private func request(_ action: Transition) {
+        guard !recorder.busy else { return }
+        recorder.playback?.pause()
+        pending = action
+        if needsText || needsAudio { confirming = true }
+        else { proceed(saving: false) }
+    }
+
+    // Only advance after Files confirms the copy. A cancelled save, a swipe
+    // to dismiss or a failed export all leave the session intact.
+    private func proceed(saving: Bool) {
+        guard let action = pending else { return }
+        defer { pending = nil }
+        if saving {
+            if needsText { save(format, includeRecording: needsAudio, then: action) }
+            else { saveRecording(then: action) }
+        } else {
+            perform(action)
         }
-        pendingURL = nil
-        if let url { recorder.select(url) }
-        else { Task { await recorder.record() } }
+    }
+
+    private func perform(_ action: Transition) {
+        closeSearch()
+        switch action {
+        case .clear:
+            recorder.clear()
+            recorder.timestamps = defaultTimestamps
+            recorder.speakers = defaultSpeakers
+        case .select(let url):
+            if recorder.select(url) { recent.remember(url) }
+        case .record:
+            Task { await recorder.record() }
+        case .transcribeAgain:
+            recorder.transcribe()
+        }
+    }
+
+    private func closeSearch() {
+        searching = false
+        search = TranscriptSearch()
+    }
+
+    @ViewBuilder private var sessionCommands: some View {
+        if !recorder.busy && (recorder.playback != nil || !recorder.segments.isEmpty) {
+            Section {
+                if !recorder.segments.isEmpty {
+                    Button {
+                        recorder.playback?.pause()
+                        searching = true
+                    } label: { Label(language["find"], systemImage: "magnifyingglass") }
+                    .accessibilityIdentifier("find")
+                    Button { save(format) } label: {
+                        Label(language["saveText"] + " · " + format.rawValue.uppercased(), systemImage: "arrow.down.doc")
+                    }
+                }
+                if recorder.hasRecording {
+                    Button { saveRecording() } label: { Label(language["saveAudio"], systemImage: "waveform") }
+                }
+                if let player = recorder.playback {
+                    Menu {
+                        PlaybackCommands(language: language, recorder: recorder, player: player)
+                    } label: { Label(language["playback"], systemImage: "play.circle") }
+                    if !preview {
+                        Button { request(.transcribeAgain) } label: {
+                            Label(language["again"], systemImage: "arrow.clockwise")
+                        }.accessibilityIdentifier("transcribeAgain")
+                    }
+                }
+                Button { request(.clear) } label: { Label(language["new"], systemImage: "square.and.pencil") }
+            }
+        }
+    }
+
+    private var more: some View {
+        Menu {
+            sessionCommands
+            if !recorder.busy && recent.enabled && !recent.files.isEmpty {
+                Menu {
+                    ForEach(recent.files) { file in
+                        Button {
+                            do { request(.select(try file.resolve())) }
+                            catch { recorder.failure = .fileAccess }
+                        } label: { Text(verbatim: file.name) }
+                    }
+                    Divider()
+                    Button(language["forget"], action: recent.clear)
+                } label: { Label(language["recent"], systemImage: "clock") }
+            }
+            Section {
+                Button { showingSettings = true } label: {
+                    Label(language["settings"], systemImage: "gearshape")
+                }.accessibilityIdentifier("preferences").disabled(recorder.busy)
+                Button { showingInfo = true } label: {
+                    Label(language["help"], systemImage: "info.circle")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(language["more"])
+        .accessibilityIdentifier("more")
     }
 
     private var header: some View {
@@ -204,9 +334,7 @@ private struct Studio: View {
             .accessibilityLabel(language["language"])
             .accessibilityValue(language.name)
             .accessibilityIdentifier("languageMenu")
-            Button { showingInfo = true } label: {
-                Image(systemName: "info.circle").font(.title3).frame(width: 44, height: 44)
-            }.accessibilityLabel(language["about"])
+            more
         }
     }
 
@@ -227,7 +355,7 @@ private struct Studio: View {
                         Image(systemName: "waveform")
                         Text(verbatim: sourceName).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button(action: recorder.clear) {
+                        Button { request(.clear) } label: {
                             Image(systemName: "xmark.circle.fill").frame(width: 40, height: 40)
                         }.accessibilityLabel(language["clearFile"])
                     }
@@ -250,7 +378,7 @@ private struct Studio: View {
     @ViewBuilder private var actions: some View {
         Button {
             if preview { recorder.transcribe() }
-            else { recorder.playback?.pause(); begin(nil) }
+            else { request(.record) }
         } label: {
             Label(language[preview ? "transcribe" : "record"], systemImage: preview ? "text.bubble" : "mic.fill")
                 .fixedSize(horizontal: true, vertical: false)
@@ -377,25 +505,30 @@ private struct Studio: View {
                         Image(systemName: "square.and.arrow.up").frame(width: 40, height: 44)
                     }
                     .accessibilityLabel(language["share"])
-                    if !recorder.busy {
+                }
+                if !recorder.busy && !preview && (!recorder.segments.isEmpty || recorder.playback != nil) {
+                    if !recorder.segments.isEmpty || recorder.hasRecording {
                         Menu {
-                            ForEach(TranscriptFormat.allCases, id: \.self) { format in
-                                Button(language[format.rawValue]) { save(format) }
-                                    .accessibilityIdentifier("save-" + format.rawValue)
+                            if !recorder.segments.isEmpty {
+                                ForEach(TranscriptFormat.allCases, id: \.self) { format in
+                                    Button(language[format.rawValue]) { save(format) }
+                                        .accessibilityIdentifier("save-" + format.rawValue)
+                                }
+                            }
+                            if recorder.hasRecording {
+                                if !recorder.segments.isEmpty { Divider() }
+                                Button(language["saveAudio"]) { saveRecording() }
+                                    .accessibilityIdentifier("save-wav")
                             }
                         } label: {
                             Image(systemName: "arrow.down.doc").frame(width: 40, height: 44)
                         }
                         .accessibilityLabel(language["export"])
                         .accessibilityIdentifier("export")
-                        Button { confirmingClear = true } label: {
-                            Image(systemName: "trash").frame(width: 40, height: 44)
-                        }.accessibilityLabel(language["clearTranscript"])
                     }
-                } else if !recorder.busy && !preview && recorder.playback != nil {
-                    Button(action: recorder.clear) {
+                    Button { request(.clear) } label: {
                         Image(systemName: "trash").frame(width: 40, height: 44)
-                    }.accessibilityLabel(language["clearFile"])
+                    }.accessibilityLabel(language[recorder.segments.isEmpty ? "clearFile" : "clearTranscript"])
                 }
             }
             if !recorder.busy && !preview && !sourceName.isEmpty {
@@ -425,13 +558,23 @@ private struct Studio: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func save(_ format: TranscriptFormat) {
+    private func save(_ format: TranscriptFormat, includeRecording: Bool = false, then action: Transition? = nil) {
         recorder.playback?.pause()
         do {
             let data = try recorder.exportData(format, in: language)
             let base = recorder.hasSelectedFile ? (sourceName as NSString).deletingPathExtension : "SamiScribe"
-            export = try TranscriptExport(data, name: base, format: format)
-        } catch { recorder.failure = .exportError }
+            let audio = includeRecording ? recorder.playback?.audio : nil
+            guard !includeRecording || audio?.isRecording == true else { throw CocoaError(.fileReadNoSuchFile) }
+            export = try SessionExport(data, name: base, format: format, recording: audio, followUp: action)
+        } catch {
+            recorder.failure = .exportError
+        }
+    }
+
+    private func saveRecording(then action: Transition? = nil) {
+        guard let player = recorder.playback, player.audio.isRecording else { return }
+        player.pause()
+        export = SessionExport(recording: player.audio, followUp: action)
     }
 
     private var transcript: some View {
@@ -439,7 +582,7 @@ private struct Studio: View {
         let current = recorder.playback?.activeIndex
         return LazyVStack(alignment: .leading, spacing: 4) {
             ForEach(Array(recorder.segments.enumerated()), id: \.offset) { index, segment in
-                let content = row(segment, playable: playable, active: index == current)
+                let content = row(segment, at: index, playable: playable, active: index == current)
                 Group {
                     if playable {
                         Button { recorder.play(from: segment.start) } label: { content }
@@ -455,7 +598,7 @@ private struct Studio: View {
         }
     }
 
-    private func row(_ segment: Segment, playable: Bool, active: Bool) -> some View {
+    private func row(_ segment: Segment, at index: Int, playable: Bool, active: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if recorder.timestamps || (recorder.speakers && segment.speaker > 0) || segment.partial {
                 HStack(spacing: 10) {
@@ -473,7 +616,7 @@ private struct Studio: View {
                     if segment.partial { Text(language["live"]).foregroundStyle(Palette.teal) }
                 }.font(.caption.weight(.semibold))
             }
-            Text(verbatim: segment.text)
+            search.text(segment.text, at: index)
                 .lineSpacing(4)
                 .opacity(segment.partial ? 0.65 : 1)
         }
@@ -490,6 +633,7 @@ private struct PlaybackBar: View {
     let recorder: Recorder
     let player: Playback
     let language: AppLanguage
+    @AppStorage("playbackSpeed") private var speed = 1.0
 
     var body: some View {
         HStack(spacing: 6) {
@@ -522,6 +666,16 @@ private struct PlaybackBar: View {
                 .font(.caption.monospacedDigit())
             }
             .padding(.leading, 7)
+            Menu {
+                PlaybackCommands(language: language, recorder: recorder, player: player)
+            } label: {
+                Text(verbatim: speed.formatted(.number.locale(Locale(identifier: language.rawValue))) + "×")
+                    .font(.subheadline.monospacedDigit().weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .menuOrder(.fixed)
+            .accessibilityIdentifier("playbackOptions")
+            .accessibilityLabel(language["playback"])
         }
     }
 }
@@ -555,9 +709,22 @@ private struct Information: View {
                     Text(language["localHelp"])
                     Text(language["liveHelp"])
                 }
+                Section(language["playback"]) {
+                    Text(language["reviewHelp"])
+                    Text(language["formats"])
+                }
                 Section(language["models"]) {
                     Text(language["parakeet"])
                     Text(language["nemotron"])
+                }
+                Section(language["about"]) {
+                    let repo = "https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps"
+                    if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                        LabeledContent(language["version"], value: version)
+                    }
+                    Link(language["accuracy"], destination: URL(string: repo + "#transcription-accuracy")!)
+                    Link(language["updates"], destination: URL(string: repo + "/releases/latest")!)
+                    Link(language["issue"], destination: URL(string: repo + "/issues/new")!)
                 }
                 Section(language["credits"]) {
                     NavigationLink(language["noticesLink"]) {

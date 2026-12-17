@@ -153,6 +153,13 @@ final class Microphone {
         try session.setCategory(.record, mode: .measurement, options: [.allowBluetooth])
         try session.setActive(true)
         do {
+            if UserDefaults.standard.bool(forKey: "preferBuiltInMic") {
+                guard let port = session.availableInputs?.first(where: { $0.portType == .builtInMic })
+                else { throw RecordingError.microphoneMissing }
+                try session.setPreferredInput(port)
+            } else if session.preferredInput != nil {
+                try session.setPreferredInput(nil)
+            }
             let engine = AVAudioEngine()
             let node = engine.inputNode
             let format = node.outputFormat(forBus: 0)

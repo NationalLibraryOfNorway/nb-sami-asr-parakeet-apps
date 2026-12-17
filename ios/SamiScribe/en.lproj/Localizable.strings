@@ -34,11 +34,7 @@
 "empty" = "Record live speech or import an audio file to see your transcript here.";
 
 /* Confirmations and permissions */
-"replaceTitle" = "Replace this transcript?";
-"replace" = "Replace";
-"keepFirst" = "Copy or share it first if you want to keep it.";
-"clearTitle" = "Clear transcript?";
-"clear" = "Clear";
+"keepFirst" = "Unsaved work will be lost. Save it to Files to keep a copy.";
 "permissionTitle" = "Microphone access is off";
 "settings" = "Settings";
 "permissionHelp" = "Allow microphone access in Settings to use live transcription.";
@@ -62,7 +58,7 @@
 
 /* About */
 "localTitle" = "On-device transcription";
-"localHelp" = "Audio stays on your iPhone. Copy or share the transcript before closing the app. Live recording stops when the app enters the background.";
+"localHelp" = "Speech recognition runs on your iPhone. Recording stops when you leave the app. Save your transcript and recording to Files before closing it.";
 "liveHelp" = "Sámi Scribe updates live text in short chunks. Words and speaker labels can change while you speak.";
 "models" = "Models";
 "parakeet" = "NbAiLab Northern Sámi Parakeet converts speech into text.";
@@ -89,3 +85,39 @@
 "srt" = "Subtitles · SRT";
 "vtt" = "Subtitles · WebVTT";
 "json" = "Segments · JSON";
+
+/* More and preferences */
+"more" = "More";
+"general" = "General";
+"format" = "Default export format";
+"defaults" = "Transcription defaults";
+"systemDefault" = "System default";
+"builtIn" = "Built-in microphone";
+"remember" = "Remember recent files";
+"forget" = "Clear recent files list";
+"recent" = "Open Recent";
+"playback" = "Playback";
+"speed" = "Playback speed";
+"follow" = "Follow playback";
+"skipInterval" = "Skip interval";
+"skipBack" = "Back %d seconds";
+"skipAhead" = "Forward %d seconds";
+"previousSegment" = "Previous segment";
+"nextSegment" = "Next segment";
+"find" = "Find in transcript";
+"findNext" = "Next match";
+"findPrevious" = "Previous match";
+"new" = "New transcription";
+"again" = "Transcribe again";
+"saveText" = "Save transcript";
+"saveAudio" = "Save recording · WAV";
+"saveBoth" = "Save both";
+"unsaved" = "Save before continuing?";
+"discard" = "Discard";
+"help" = "Help and About";
+"version" = "Version";
+"updates" = "Check for updates";
+"accuracy" = "Transcription accuracy";
+"issue" = "Report an issue";
+"reviewHelp" = "Tap a timed segment to listen. Tap the speed beside the player to jump between segments or change playback speed. Use More to search or save.";
+"formats" = "Import audio supported by iOS, such as WAV, M4A or MP3. Export transcripts as TXT, SRT, WebVTT or JSON. Live recordings can be saved as WAV.";
