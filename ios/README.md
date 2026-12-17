@@ -4,6 +4,9 @@
 
 <h1 align="center">Sámi Scribe for iPhone</h1>
 
+> [!IMPORTANT]
+> **Sámi Scribe is experimental.** We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.
+
 The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849 MB of model data and needs no server. It targets iOS 17 or later. Performance and memory limits vary by device, especially with speaker labels enabled.
 
 <p align="center">

@@ -175,7 +175,8 @@
     "discardNow": "Discard",
     "finishFirst": "Stop and finish processing before closing?",
     "stopFirst": "Stop and Review",
-    "working": "Please wait for the save to finish."
+    "working": "Please wait for the save to finish.",
+    "experimentalNotice": "Sámi Scribe is experimental. We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it."
   },
   "se": {
     "appLanguage": "Appa giella",
@@ -353,7 +354,8 @@
     "discardNow": "Hylggut",
     "finishFirst": "Bissehit ja válbmet meannudeami ovdal giddema?",
     "stopFirst": "Bissehit ja dárkkis",
-    "working": "Vuordde dassážii vurken lea geargan."
+    "working": "Vuordde dassážii vurken lea geargan.",
+    "experimentalNotice": "Sámi Scribe lea geahččalanláhkai ráhkaduvvon. Mii eat atte makkárge dáhkádusaid. Dát ii leat Norgga našunálagirjerádjosa almmolaš appa, iige girjerádju divššo dan."
   },
   "nb": {
     "appLanguage": "Appspråk",
@@ -531,7 +533,8 @@
     "discardNow": "Forkast",
     "finishFirst": "Stoppe og fullføre behandlingen før du lukker?",
     "stopFirst": "Stopp og se gjennom",
-    "working": "Vent til lagringen er fullført."
+    "working": "Vent til lagringen er fullført.",
+    "experimentalNotice": "Sámi Scribe er eksperimentell. Vi gir ingen garantier. Dette er ikke en offisiell app fra Nasjonalbiblioteket, og biblioteket vedlikeholder ikke appen."
   },
   "nn": {
     "appLanguage": "Appspråk",
@@ -709,6 +712,7 @@
     "discardNow": "Forkast",
     "finishFirst": "Stoppe og fullføre behandlinga før du lukkar?",
     "stopFirst": "Stopp og sjå gjennom",
-    "working": "Vent til lagringa er ferdig."
+    "working": "Vent til lagringa er ferdig.",
+    "experimentalNotice": "Sámi Scribe er eksperimentell. Vi gir ingen garantiar. Dette er ikkje ein offisiell app frå Nasjonalbiblioteket, og biblioteket held ikkje appen ved like."
   }
 }

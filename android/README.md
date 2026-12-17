@@ -4,6 +4,9 @@
 
 <h1 align="center">Sámi Scribe for Android</h1>
 
+> [!IMPORTANT]
+> **Sámi Scribe is experimental.** We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.
+
 The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free

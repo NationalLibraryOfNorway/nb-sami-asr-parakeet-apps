@@ -71,6 +71,9 @@ def main():
     check("iPhone", ios)
     check("iPhone permissions", {lang: iphone(lang, "InfoPlist") for lang in LANGUAGES})
     for lang in LANGUAGES:
+        notice = desktop[lang]["experimentalNotice"]
+        if not (notice == phone[lang]["disclaimer"] == ios[lang]["experimental"]):
+            raise ValueError(f"Experimental notice differs across platforms for {lang}")
         labels = (desktop[lang]["speaker"].replace("{n}", "1"),
                   phone[lang]["speaker"].replace("%1$d", "1"), ios[lang]["speaker"] + " 1")
         if len(set(labels)) != 1:

@@ -48,6 +48,7 @@
     <string name="track_missing">Ii gávdnan jietnaluotta.</string>
     <string name="rate_change">Jiena čájánasfrekveansa rievddai.</string>
     <string name="unsupported_audio">Jietnaformáhtta ii dorjojuvvo. Geahččal 16-bit PCM WAV.</string>
+    <string name="disclaimer">Sámi Scribe lea geahččalanláhkai ráhkaduvvon. Mii eat atte makkárge dáhkádusaid. Dát ii leat Norgga našunálagirjerádjosa almmolaš appa, iige girjerádju divššo dan.</string>
     <string name="about_text">Jietna gieđahallojuvvo dán ovttadagas. Báddemat ja teavsttat eai vurkejuvvo automáhtalaččat. Vállje «Hállit» ovdal go álggát, vai oainnát gii hálai goas.</string>
     <string name="no_credits">Modeallaid dieđut eai leat olámuttus.</string>
     <string name="play">Čuojat</string>

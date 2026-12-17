@@ -57,6 +57,7 @@
 "engineStopped" = "Transkripsjonen stoppa. Prøv igjen.";
 
 /* About */
+"experimental" = "Sámi Scribe er eksperimentell. Vi gir ingen garantiar. Dette er ikkje ein offisiell app frå Nasjonalbiblioteket, og biblioteket held ikkje appen ved like.";
 "localTitle" = "Transkripsjon på eininga";
 "localHelp" = "Taleattkjenninga skjer på iPhonen din. Opptaket stoppar når du forlèt appen. Lagre transkripsjonen og opptaket i Filer før du lukkar appen.";
 "liveHelp" = "Sámi Scribe oppdaterer teksten litt etter litt. Ord og talarnummer kan endre seg medan du snakkar.";

@@ -48,6 +48,7 @@
     <string name="track_missing">Fann ikkje noko lydspor.</string>
     <string name="rate_change">Samplingsfrekvensen endra seg.</string>
     <string name="unsupported_audio">Lydformatet er ikkje støtta. Prøv 16-bits PCM WAV.</string>
+    <string name="disclaimer">Sámi Scribe er eksperimentell. Vi gir ingen garantiar. Dette er ikkje ein offisiell app frå Nasjonalbiblioteket, og biblioteket held ikkje appen ved like.</string>
     <string name="about_text">Lyden blir behandla på denne eininga. Opptak og transkripsjonar blir ikkje lagra automatisk. Slå på «Talarar» før du startar for å få eit overslag over kven som snakka når.</string>
     <string name="no_credits">Modellinformasjonen er utilgjengeleg.</string>
     <string name="play">Spel av</string>

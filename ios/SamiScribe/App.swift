@@ -56,6 +56,16 @@ private struct Studio: View {
                     if !searching {
                         sourceCard
                         controls
+                        if recorder.phase == .ready {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Image(systemName: "info.circle")
+                                    .foregroundStyle(Palette.teal)
+                                    .accessibilityHidden(true)
+                                Text(language["experimental"])
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(.footnote)
+                        }
                         transcriptHeader
                     }
                     if recorder.segments.isEmpty {
@@ -541,7 +551,9 @@ private struct Studio: View {
 
     private var emptyTranscript: some View {
         VStack(spacing: 14) {
-            Image(systemName: "text.quote").font(.title).foregroundStyle(Palette.teal)
+            if recorder.phase != .ready {
+                Image(systemName: "text.quote").font(.title).foregroundStyle(Palette.teal)
+            }
             if recorder.busy {
                 Text(language["waiting"])
             } else if recorder.phase == .preview {
@@ -554,7 +566,8 @@ private struct Studio: View {
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(Palette.ink.opacity(0.72))
-        .padding(24)
+        .padding(.horizontal, 24)
+        .padding(.vertical, recorder.phase == .ready ? 0 : 24)
         .frame(maxWidth: .infinity)
     }
 
@@ -706,6 +719,7 @@ private struct Information: View {
         NavigationStack {
             List {
                 Section(language["localTitle"]) {
+                    Text(language["experimental"])
                     Text(language["localHelp"])
                     Text(language["liveHelp"])
                 }

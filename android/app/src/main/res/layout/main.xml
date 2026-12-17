@@ -82,6 +82,10 @@
                     android:gravity="center" android:text="@string/empty" android:layout_weight="1"
                     android:textColor="@color/muted" android:textSize="16sp" android:lineSpacingExtra="4dp"
                     android:paddingHorizontal="12dp" android:paddingBottom="20dp"/>
+                <TextView android:id="@+id/disclaimer" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/disclaimer"
+                    android:gravity="center" android:breakStrategy="balanced"
+                    android:textColor="@color/muted" android:textSize="14sp" android:lineSpacingExtra="2dp"/>
                 <no.nb.samiscribe.SegmentTextView android:id="@+id/transcript" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textColor="@color/ink" android:textSize="18sp" android:lineSpacingExtra="4dp"
                     android:paddingHorizontal="8dp"

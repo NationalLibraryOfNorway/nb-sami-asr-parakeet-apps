@@ -57,6 +57,7 @@
 "engineStopped" = "The transcription engine stopped. Try again.";
 
 /* About */
+"experimental" = "Sámi Scribe is experimental. We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.";
 "localTitle" = "On-device transcription";
 "localHelp" = "Speech recognition runs on your iPhone. Recording stops when you leave the app. Save your transcript and recording to Files before closing it.";
 "liveHelp" = "Sámi Scribe updates live text in short chunks. Words and speaker labels can change while you speak.";

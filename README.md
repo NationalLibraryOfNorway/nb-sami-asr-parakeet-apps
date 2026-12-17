@@ -4,6 +4,9 @@
 
 <h1 align="center">Sámi Scribe</h1>
 
+> [!IMPORTANT]
+> **Sámi Scribe is experimental.** We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.
+
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
 The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export for live recordings.
@@ -104,6 +107,8 @@ All three apps start in **English**, regardless of the device language. Select t
 You can switch during a session. Controls and speaker labels change immediately, including the labels in text you copy or share. The app keeps transcribing Northern Sámi. The words, timestamps and speaker numbers stay the same. System dialogs may use the device language.
 
 ## Screenshots
+
+The 0.4.0 welcome screens on [desktop](assets/screenshots/desktop-welcome.png), [Android](assets/screenshots/android-welcome.png) and [iPhone](assets/screenshots/iphone-welcome.png) show the experimental notice. You can also read it in **About**.
 
 All three apps transcribed two [Northern Sámi recordings](https://huggingface.co/spaces/NbAiLab/f5-tts-north-sami/tree/main). The timestamps and speaker labels show the change to **Speaker 2** at **00:11**.
 

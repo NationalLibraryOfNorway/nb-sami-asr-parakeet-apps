@@ -37,6 +37,20 @@ async function check(browser,width,height){
     ]};
   const shots = process.env.SAMI_SCREENSHOTS;
   const snapshot = name=>shots && page.screenshot({path:path.join(shots,name+"-"+width+".png")});
+  for(const lang of ["se","nb","nn","en"]){
+    await page.selectOption("#language",lang);
+    const notice=page.locator("#empty .experimental");
+    const message=JSON.parse(read("desktop/ui/locales.json"))[lang].experimentalNotice;
+    assert.equal(await notice.textContent(),message);
+    assert.ok(await notice.evaluate(el=>{
+      const r=el.getBoundingClientRect(),box=el.parentElement.getBoundingClientRect();
+      return r.height>0 && r.bottom<=box.bottom && r.top>=box.top && r.right<=box.right;
+    }));
+    if(lang==="en")await snapshot("desktop-welcome");
+    await click("#about");
+    assert.equal(await page.textContent("#credits .experimental"),message);
+    await click("#credits .primary");
+  }
   assert.equal(await page.isChecked("#timestamps"),true);
   assert.equal(await page.isVisible("#player"),false);
   await event({event:"offerFile"});

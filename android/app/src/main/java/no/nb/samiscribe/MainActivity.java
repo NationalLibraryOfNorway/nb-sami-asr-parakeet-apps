@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
     private int highlighted = -1;
     private int selectionColor;
     private Switch timestamps, speakers;
-    private TextView status, time, empty;
+    private TextView status, time, empty, disclaimer;
     private SegmentTextView transcript;
     private Waveform wave;
     private ScrollView scroll;
@@ -100,6 +100,7 @@ public final class MainActivity extends Activity {
         scroll = findViewById(R.id.scroll);
         transcript = findViewById(R.id.transcript);
         empty = findViewById(R.id.empty);
+        disclaimer = findViewById(R.id.disclaimer);
         selectionColor = transcript.getHighlightColor();
 
         var prefs = getPreferences(MODE_PRIVATE);
@@ -191,6 +192,7 @@ public final class MainActivity extends Activity {
                 ui.getString(R.string.privacy)));
         TextView heading = findViewById(R.id.transcript_heading);
         heading.setText(ui.getString(R.string.transcript));
+        disclaimer.setText(ui.getString(R.string.disclaimer));
         timestamps.setText(ui.getString(R.string.timestamps));
         speakers.setText(ui.getString(R.string.speakers));
         file.setText(ui.getString(R.string.import_file));
@@ -198,7 +200,7 @@ public final class MainActivity extends Activity {
         describe(share, R.string.share);
         if (player != null) player.localize(ui);
         for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, file,
-                status, empty, record}) view.setTextLocale(selected.locale);
+                status, empty, disclaimer, record}) view.setTextLocale(selected.locale);
         messages(statusId, emptyId);
         controls();
         render();
@@ -214,6 +216,7 @@ public final class MainActivity extends Activity {
             status.setText(ui.getString(statusId));
         }
         empty.setText(ui.getString(emptyId));
+        disclaimer.setVisibility(statusId == R.string.ready ? View.VISIBLE : View.GONE);
     }
 
     private boolean tooLong(String text) {
@@ -666,7 +669,8 @@ public final class MainActivity extends Activity {
     }
 
     private void about() {
-        StringBuilder text = new StringBuilder(ui.getString(R.string.about_text)).append("\n\n");
+        StringBuilder text = new StringBuilder(ui.getString(R.string.disclaimer)).append("\n\n")
+                .append(ui.getString(R.string.about_text)).append("\n\n");
         try (var input = new BufferedReader(new InputStreamReader(getAssets().open("NOTICE.txt"),
                 StandardCharsets.UTF_8))) {
             for (String line; (line = input.readLine()) != null;) text.append(line).append('\n');

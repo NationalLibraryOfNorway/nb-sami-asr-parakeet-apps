@@ -54,6 +54,7 @@
     <string name="track_missing">No audio track found.</string>
     <string name="rate_change">Audio sample rate changed.</string>
     <string name="unsupported_audio">Unsupported audio encoding. Try 16-bit PCM WAV.</string>
+    <string name="disclaimer">Sámi Scribe is experimental. We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.</string>
     <string name="about_text">Audio is processed on this device. Recordings and transcripts are not saved automatically. Turn on Speakers before starting to estimate who spoke when.</string>
     <string name="no_credits">Model credits unavailable.</string>
     <string name="play">Play</string>

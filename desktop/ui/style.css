@@ -81,6 +81,12 @@ h2{font-size:19px;font-weight:630;letter-spacing:-.4px}
 h3{font-size:19px;font-weight:600;letter-spacing:-.4px;margin:18px 0 9px}
 p{font-size:14px;line-height:1.55;color:var(--muted)}
 #empty p{max-width:305px}
+#empty{min-height:0;overflow-y:auto;align-content:safe center}
+.experimental{display:flex;align-items:flex-start;gap:10px;padding:13px 15px;border-radius:12px;background:#fff6e8;border:1px solid #f3dfc0;color:#69421d;font-size:13px;line-height:1.5;text-align:left}
+.experimental svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;color:#995b16;margin-top:1px}
+#empty .experimental{margin-top:24px;max-width:470px}
+#credits .experimental{margin-top:16px}
+@media(max-height:650px){#empty>svg{height:65px}#empty .experimental{margin-top:12px;padding:9px 12px}#empty h3{margin-top:8px}#credits pre{max-height:32vh}}
 #text{padding:27px 30px;flex:1;overflow:auto;user-select:text;-webkit-user-select:text;overscroll-behavior:contain}
 #text p{font-size:17px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere}
 #text>div+div{margin-top:21px}
