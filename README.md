@@ -9,22 +9,22 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
-The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording, add to it after stopping and [color words by confidence](#word-confidence). On desktop, you can [transcribe several files](#transcribe-several-files-on-desktop) with separate or continuous timestamps.
+[Sámi Scribe 0.4.0](#menus-and-recording-export-in-040) adds native menus, transcript search, adjustable playback and WAV export. You can pause a live recording, add to it after stopping and [color words by confidence](#word-confidence). On desktop, you can [transcribe several files](#transcribe-several-files-on-desktop) with separate or continuous timestamps.
 
 ## Download and install
 
-[**Sámi Scribe 0.3.1**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.3.1) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. Verify your download against the [SHA-256 checksums](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SHA256SUMS.txt).
+[**Sámi Scribe 0.4.0**](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/tag/v0.4.0) includes both speech models in every app download (about 0.8–1 GB each). Choose one package below. Sign in to GitHub with an account that can access this repository. Verify your download against the [SHA-256 checksums](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SHA256SUMS.txt).
 
 | Platform | Download | Getting started |
 |---|---|---|
-| macOS 12+ | [Universal DMG](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-macOS-universal.dmg) | Open the disk image and drag Sámi Scribe to Applications. Supports Apple silicon and Intel. |
-| Windows | [x64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Windows-x64.zip) · [ARM64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Windows-arm64.zip) | Extract the whole ZIP and open `sami-scribe.exe`. Keep the `models` folder next to it. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
-| Linux (glibc 2.35+) | [x64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-x64-glibc2.35.run) · [ARM64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-arm64-glibc2.35.run) | Works with the stock glibc on Ubuntu 22.04 and Debian 12. Make the file executable and run it. [Linux instructions](#run-on-linux) |
-| Android 9+ | [Signed APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Android.apk) | Open on a 64-bit ARM or x86 device and follow the install prompts. [Android instructions](android/README.md) |
-| iPhone with iOS 17+ | [Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-Xcode.zip) | Unzip on a Mac. Open `ios/SamiScribe.xcodeproj`, [sign with your Apple Account](ios/README.md) and run on your iPhone. The Rust libraries are already built. |
-| iPhone Simulator | [Apple silicon ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iOS-Simulator-arm64.zip) | Start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it. |
+| macOS 12+ | [Universal DMG](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-macOS-universal.dmg) | Open the disk image and drag Sámi Scribe to Applications. Supports Apple silicon and Intel. |
+| Windows | [x64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Windows-x64.zip) · [ARM64 ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Windows-arm64.zip) | Extract the whole ZIP and open `sami-scribe.exe`. Keep the `models` folder next to it. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). |
+| Linux (glibc 2.35+) | [x64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Linux-x64-glibc2.35.run) · [ARM64 standalone](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Linux-arm64-glibc2.35.run) | Works with the stock glibc on Ubuntu 22.04 and Debian 12. Make the file executable and run it. [Linux instructions](#run-on-linux) |
+| Android 9+ | [Signed APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Android.apk) | Open on a 64-bit ARM or x86 device and follow the install prompts. [Android instructions](android/README.md) |
+| iPhone with iOS 17+ | [Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iPhone-Xcode.zip) | Unzip on a Mac. Open `ios/SamiScribe.xcodeproj`, [sign with your Apple Account](ios/README.md) and run on your iPhone. The Rust libraries are already built. |
+| iPhone Simulator | [Apple silicon ZIP](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iOS-Simulator-arm64.zip) | Start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it. |
 
-If you already manage iOS signing, the [prebuilt unsigned iPhone IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-unsigned.ipa) requires your own Apple signing certificate and provisioning profile before installation. For personal use, choose the Xcode kit above.
+If you already manage iOS signing, the [prebuilt unsigned iPhone IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iPhone-unsigned.ipa) requires your own Apple signing certificate and provisioning profile before installation. For personal use, choose the Xcode kit above.
 
 For Intel or AMD PCs, choose **x64**. For Windows on Snapdragon or an ARM Linux machine, choose **ARM64**. The x64 Windows and Linux builds require AVX2, FMA, F16C and BMI2. The Mac app is ad hoc signed and has not been notarized. [Apple explains first-open security messages](https://support.apple.com/en-us/102445). The Windows binary is unsigned.
 
@@ -33,8 +33,8 @@ For Intel or AMD PCs, choose **x64**. For Windows on Snapdragon or an ARM Linux 
 On **Ubuntu 22.04**, **Debian 12** and newer systems, download the file ending in **`-glibc2.35.run`**. You can keep your system’s glibc. Choose x64 for `x86_64` or ARM64 for `aarch64` in the output of `uname -m`. In your download folder, run the following commands for x64. For ARM64, change `x64` to `arm64` in both lines.
 
 ```sh
-chmod +x SamiScribe-0.3.1-Linux-x64-glibc2.35.run
-./SamiScribe-0.3.1-Linux-x64-glibc2.35.run
+chmod +x SamiScribe-0.4.0-Linux-x64-glibc2.35.run
+./SamiScribe-0.4.0-Linux-x64-glibc2.35.run
 ```
 
 The standalone executable includes Parakeet, Nemotron, GTK 3, WebKitGTK and a software graphics fallback. It runs offline without sudo, a package manager or FUSE. It requires a 64-bit Linux desktop with glibc 2.35 or later. To check your version, run `getconf GNU_LIBC_VERSION`. Your desktop provides the display, system file picker and access to audio devices.
@@ -43,11 +43,11 @@ First launch verifies and unpacks about 1.2 GB into `${XDG_CACHE_HOME:-$HOME/.ca
 
 [See the standalone app running on Ubuntu 22.04](assets/screenshots/linux.png).
 
-Ubuntu 24.04 users who prefer an entry in the applications menu can install the optional [x64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-x64.deb) or [ARM64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Linux-arm64.deb) instead.
+Ubuntu 24.04 users who prefer an entry in the applications menu can install the optional [x64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Linux-x64.deb) or [ARM64 DEB](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Linux-arm64.deb) instead.
 
 ## Menus and recording export in 0.4.0
 
-These features are in the [desktop](#build-the-desktop-app), [Android](android/README.md) and [iPhone](ios/README.md) source builds. The downloads above are for 0.3.1.
+The [0.4.0 downloads](#download-and-install) include the controls below. The file queue is available on desktop. For mobile controls, see the [Android guide](android/README.md) or [iPhone guide](ios/README.md).
 
 ### Transcribe several files on desktop
 
@@ -301,7 +301,9 @@ The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when n
 
 In 0.4.0 tests on macOS, Android Emulator and iPhone Simulator, we recorded the same two-speaker sample twice using prerecorded input. Pausing, resuming and continuing after Stop produced a single 49.19975-second WAV. All 787,196 samples matched the input, and the second take’s subtitles shifted by the first take’s duration (24.599875 seconds), rounded to milliseconds.
 
-For 0.3.1, the [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842810536) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. Android Emulator and iPhone Simulator checks covered preview, continuous playback, highlighted segments, live replay and saving all four formats. The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842799114) verify file transcription, live replay, timestamps and speaker labels on Ubuntu 22.04 and Debian 12. They also open the interface and switch modes on both systems and Ubuntu 24.04. These tests run without networking. Replay tests use a WAV and do not measure microphone latency.
+For 0.4.0, the [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/50267952827) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. We installed the signed APK on an ARM64 Android 17 emulator with 16 KB pages and checked two-speaker SRT export. We built both iOS apps from the extracted Xcode kit and launched the packaged app in iPhone Simulator. These mobile checks used virtual devices.
+
+The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/50267945144) verify file transcription, live replay, timestamps and speaker labels on Ubuntu 22.04 and Debian 12. They also open the interface and switch modes on both systems and Ubuntu 24.04. These tests run without networking. Replay tests use a WAV and do not measure microphone latency.
 
 Speech recognition can omit or repeat words at boundaries, especially during overlap, noise or code switching. Segment times are approximate. Review important transcripts against the audio. A speaker label indicates estimated voice activity and does not establish identity.
 

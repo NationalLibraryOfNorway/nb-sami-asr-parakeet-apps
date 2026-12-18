@@ -7,7 +7,7 @@
 > [!IMPORTANT]
 > **Sámi Scribe is experimental.** We make no guarantees of any kind. This is not an official app of the National Library of Norway, and the library does not maintain it.
 
-The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
+The [signed release APK](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-Android.apk) supports Android 9 and newer on 64-bit ARM and x86 devices.
 Both speech models are in the APK. The app asks for microphone access only when
 you tap **Record**. It has no network permission. Allow roughly 2 GB of free
 storage for the app and its private model copies, plus extra space for installation
@@ -29,7 +29,7 @@ this release. Future updates signed with the same release key can install in pla
 With one test device connected by USB, you can also run this from the download folder.
 
 ```sh
-adb install -r SamiScribe-0.3.1-Android.apk
+adb install -r SamiScribe-0.4.0-Android.apk
 ```
 
 * Tap the [globe at the top right](../assets/screenshots/android-language.png)
@@ -68,9 +68,6 @@ adb install -r SamiScribe-0.3.1-Android.apk
   If storage runs out, transcription can continue without replay.
 
 ## Recording and menus in Android 0.4.0
-
-These options are available when building the 0.4.0 source. The signed 0.3.1
-download above still uses the **info** button for credits.
 
 ### Show word confidence
 

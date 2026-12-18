@@ -20,17 +20,17 @@ The SwiftUI app runs the shared Rust engine on the phone. It bundles roughly 849
 
 ## Install the release on your iPhone
 
-1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
+1. Download the [iPhone Xcode kit](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iPhone-Xcode.zip) on your Mac. Extract the entire folder and open `ios/SamiScribe.xcodeproj`. Both models and the compiled Rust libraries are included.
 2. Connect your iPhone, sign in with your Apple Account in Xcode settings and select the **SamiScribe** target. In **Signing & Capabilities**, enable automatic signing, choose your team and enter a unique bundle identifier.
 3. Select your phone as the destination and press **Command-R**. Follow Xcode’s pairing and Developer Mode prompts if shown.
 
 You can use a free **Personal Team** on your own device. [Apple’s free provisioning profiles expire after seven days](https://developer.apple.com/support/compare-memberships/). Run the project from Xcode again to reinstall. Distribution to other users through TestFlight requires an Apple Developer Program team.
 
-To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
+To try the app without a phone, download the [Apple silicon Simulator build](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iOS-Simulator-arm64.zip), start an iPhone in Xcode’s Simulator and drag the unzipped `SamiScribe.app` onto it.
 
 ## Prebuilt device package for signing
 
-Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.3.1/SamiScribe-0.3.1-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
+Teams that already manage their own Apple signing pipeline can download the [unsigned ARM64 IPA](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/releases/download/v0.4.0/SamiScribe-0.4.0-iPhone-unsigned.ipa). It contains the compiled iPhone app and both models. It requires a matching Apple provisioning profile and code signature before iOS can install it. For personal installation through Xcode, use the kit above.
 
 ## Build from source for an iPhone
 
@@ -60,8 +60,6 @@ Intel Macs use the `x86_64-apple-ios` Rust target. The build script chooses the 
 The scripts honor `SAMI_MODELS` and `CARGO_TARGET_DIR` for alternative model and build directories. Xcode's defaults are `models/` and `target/` under the repository root. Set those build settings in Xcode when using other paths.
 
 ## Transcribe
-
-The following controls are in the 0.4.0 source build. The downloads above are for 0.3.1.
 
 - Tap the [globe at the top right](../assets/screenshots/iphone-language.png) to choose **English** (default), **Davvisámegiella** (Northern Sámi), **Norsk bokmål** or **Norsk nynorsk**. The app remembers your choice. You can switch during transcription. Controls and speaker labels change immediately while the Northern Sámi words, timestamps and speaker numbers stay the same.
 - **Word confidence** is off by default. Turn it on to color words from red for lower scores through amber to green for higher scores. Unscored words keep their usual color. The model can be wrong even when a score is high.
