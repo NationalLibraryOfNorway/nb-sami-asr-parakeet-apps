@@ -13,6 +13,8 @@
     <string name="ready">Ready</string>
     <string name="timestamps">Timestamps</string>
     <string name="speakers">Speakers</string>
+    <string name="confidence">Word confidence</string>
+    <string name="confidence_hint">Word confidence ranges from red (low) through amber to green (high). To see a percentage, press and hold a word when tapping a segment plays audio. Otherwise, tap the word.</string>
     <string name="speaker">Speaker %1$d</string>
     <string name="transcript">Transcript</string>
     <string name="empty">Record your voice or import an audio file to start transcribing.</string>

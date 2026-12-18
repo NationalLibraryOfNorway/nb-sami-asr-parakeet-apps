@@ -48,7 +48,7 @@ final class Transcript {
         for (int i = 0; i < previous.length(); ++i) result.put(previous.getJSONObject(i));
         for (int i = 0; i < update.length(); ++i) {
             JSONObject part = update.getJSONObject(i);
-            var shifted = new JSONObject(part, new String[]{"text", "partial", "speaker"});
+            var shifted = new JSONObject(part, new String[]{"text", "partial", "speaker", "confidence"});
             shifted.put("start", offset + part.getDouble("start"));
             shifted.put("end", offset + part.getDouble("end"));
             if (part.optInt("speaker") > 0) shifted.put("speaker", lastSpeaker + part.getInt("speaker"));

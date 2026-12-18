@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
     private int[] starts = {}, ends = {};
     private int highlighted = -1;
     private int selectionColor;
-    private Switch timestamps, speakers;
+    private Switch timestamps, speakers, confidence;
     private TextView status, time, empty, disclaimer;
     private SegmentTextView transcript;
     private Waveform wave;
@@ -95,6 +95,7 @@ public final class MainActivity extends Activity {
 
         timestamps = findViewById(R.id.timestamps);
         speakers = findViewById(R.id.speakers);
+        confidence = findViewById(R.id.confidence);
         status = findViewById(R.id.status);
         time = findViewById(R.id.time);
         wave = findViewById(R.id.wave);
@@ -107,6 +108,12 @@ public final class MainActivity extends Activity {
         var prefs = getPreferences(MODE_PRIVATE);
         timestamps.setChecked(prefs.getBoolean("times", true));
         speakers.setChecked(prefs.getBoolean("speakers", false));
+        confidence.setChecked(prefs.getBoolean("confidence", false));
+        confidence.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("confidence", checked).apply();
+            if (!checked) transcript.hideScore();
+            render();
+        });
         timestamps.setOnCheckedChangeListener((button, checked) -> {
             prefs.edit().putBoolean("times", checked).apply();
             render();
@@ -119,7 +126,7 @@ public final class MainActivity extends Activity {
             render();
         });
         search = new TranscriptSearch(this);
-        settings = new SessionSettings(this, timestamps, speakers, this::chooseLanguage, () -> {
+        settings = new SessionSettings(this, timestamps, speakers, confidence, this::chooseLanguage, () -> {
             if (player != null) {
                 player.speed(settings.speed());
                 if (settings.follows()) {
@@ -197,11 +204,13 @@ public final class MainActivity extends Activity {
         disclaimer.setText(ui.getString(R.string.disclaimer));
         timestamps.setText(ui.getString(R.string.timestamps));
         speakers.setText(ui.getString(R.string.speakers));
+        confidence.setText(ui.getString(R.string.confidence));
+        confidence.setTooltipText(ui.getString(R.string.confidence_hint));
         file.setText(ui.getString(R.string.import_file));
         describe(copy, R.string.copy);
         describe(share, R.string.share);
         if (player != null) player.localize(ui);
-        for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, file,
+        for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, confidence, file,
                 status, empty, disclaimer, record, pause}) view.setTextLocale(selected.locale);
         messages(statusId, emptyId);
         controls();
@@ -479,6 +488,7 @@ public final class MainActivity extends Activity {
         wave.requestLayout();
         speakers.setEnabled(!busy && !saving);
         timestamps.setEnabled(!saving);
+        confidence.setEnabled(!saving);
         file.setEnabled(!saving);
         findViewById(R.id.more).setEnabled(!saving);
         findViewById(R.id.interface_language).setEnabled(!saving);
@@ -561,7 +571,8 @@ public final class MainActivity extends Activity {
                 body.append("\n");
             }
             int start = body.length();
-            body.append(part.optString("text"));
+            String text = part.optString("text");
+            body.append(text);
             ends[i] = body.length();
             if (interactive && ends[i] > label) {
                 int ms = (int) Math.round(part.optDouble("start", 0) * 1000);
@@ -575,6 +586,9 @@ public final class MainActivity extends Activity {
             if (part.optBoolean("partial") && body.length() > start) {
                 body.setSpan(new ForegroundColorSpan(getColor(R.color.muted)), start, body.length(), flag);
                 body.setSpan(new StyleSpan(Typeface.ITALIC), start, body.length(), flag);
+            }
+            if (confidence.isChecked()) {
+                ConfidenceSpan.annotate(body, start, text, part.optJSONArray("confidence"));
             }
         }
         boolean follow = !scroll.canScrollVertically(1);
@@ -658,7 +672,8 @@ public final class MainActivity extends Activity {
         item(menu, ui.getString(R.string.settings), true, settings::show);
         var help = menu.addSubMenu(ui.getString(R.string.help));
         item(help, ui.getString(R.string.quick_start), true, () -> new AlertDialog.Builder(this)
-                .setTitle(ui.getString(R.string.quick_start)).setMessage(ui.getString(R.string.instructions))
+                .setTitle(ui.getString(R.string.quick_start))
+                .setMessage(ui.getString(R.string.instructions) + "\n\n" + ui.getString(R.string.confidence_hint))
                 .setPositiveButton(ui.getString(R.string.close), null).show());
         item(help, ui.getString(R.string.about), true, this::about);
         item(help, ui.getString(R.string.accuracy), idle, () -> openWebsite("#transcription-accuracy"));

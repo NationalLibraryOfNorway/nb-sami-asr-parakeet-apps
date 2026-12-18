@@ -6,6 +6,7 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
 
 import org.json.JSONArray;
 
@@ -44,6 +45,7 @@ public final class LiveSmoke extends Instrumentation {
             Files.copy(input, clip.toPath(), StandardCopyOption.REPLACE_EXISTING);
             checkPause();
             checkContinuation();
+            checkConfidence();
             result.putString("result", transcribe(clip));
             finish(Activity.RESULT_OK, result);
         } catch (Throwable problem) {
@@ -124,14 +126,54 @@ public final class LiveSmoke extends Instrumentation {
         // Include trailing silence and a non-integral millisecond boundary.
         double offset = 393598 / 16000.;
         var previous = new JSONArray("[{start:1,end:20,text:'old',speaker:2}]");
-        var update = new JSONArray("[{start:1,end:3,text:'new',speaker:1,partial:true}]");
+        var update = new JSONArray("[{start:1,end:3,text:'new',speaker:1,partial:true,confidence:[0.5]}]");
         var result = Transcript.continued(previous, update, offset, Transcript.highestSpeaker(previous));
         var last = result.getJSONObject(1);
         if (result.length() != 2 || last.getDouble("start") != offset + 1 || last.getDouble("end") != offset + 3
                 || last.getInt("speaker") != 3 || !last.getBoolean("partial")
+                || last.getJSONArray("confidence").getDouble(0) != .5
                 || previous.length() != 1 || update.getJSONObject(0).getDouble("start") != 1
                 || Transcript.continued(previous, new JSONArray(), offset, 2).length() != 1) {
             throw new AssertionError("Continuation shifted old text or reused a speaker");
+        }
+    }
+
+    private void checkConfidence() throws Exception {
+        String label = "00:00  ·  Speaker 1\n";
+        String text = "Árra  dál!\nMun\u00a0lean\u2003dáppe. Buorre beaivi!";
+        var body = new SpannableStringBuilder(label + text);
+        var scores = new JSONArray("[0.83,null,0.975,0,1,0.999,0.004]");
+        ConfidenceSpan.annotate(body, label.length(), text, scores);
+        var spans = body.getSpans(0, body.length(), ConfidenceSpan.class);
+        if (spans.length != 6 || !spans[0].label.equals("83%") || !spans[1].label.equals("98%")
+                || !spans[2].label.equals("0%") || !spans[3].label.equals(">99%")
+                || !spans[4].label.equals(">99%") || !spans[5].label.equals("<1%")
+                || body.getSpanStart(spans[0]) != label.length() || body.getSpanStart(spans[1]) != body.toString().indexOf("Mun")
+                || !body.toString().equals(label + text)) throw new AssertionError("Word alignment or visible text changed");
+        for (var invalid : new JSONArray[]{null, new JSONArray("[0.5]"), new JSONArray("[null,-1,2,'0.5',false,null,null]")}) {
+            var clean = new SpannableStringBuilder(text);
+            ConfidenceSpan.annotate(clean, 0, text, invalid);
+            if (clean.getSpans(0, clean.length(), ConfidenceSpan.class).length != 0) {
+                throw new AssertionError("Displayed unavailable or misaligned scores");
+            }
+        }
+        var bands = new SpannableStringBuilder("a b c d e f g");
+        ConfidenceSpan.annotate(bands, 0, bands.toString(), new JSONArray("[0.2,0.6,0.7,0.8,0.85,0.9,0.99]"));
+        int[] ink = {0xffb42332, 0xffb63a14, 0xffa84706, 0xff945900, 0xff806400, 0xff58730e, 0xff08734b};
+        for (int i = 0; i < ink.length; i++) {
+            var word = bands.getSpans(2 * i, 2 * i + 1, ConfidenceSpan.class);
+            if (word.length != 1 || word[0].getForegroundColor() != ink[i]) {
+                throw new AssertionError("Wrong confidence color for band " + i);
+            }
+        }
+        var parts = new JSONArray().put(new org.json.JSONObject().put("text", text).put("start", 0)
+                .put("end", 1).put("speaker", 1).put("confidence", scores));
+        var ui = AppLanguage.ENGLISH.localize(getTargetContext());
+        for (var format : Transcript.Format.values()) {
+            String saved = Transcript.export(ui, parts, true, format, body.toString());
+            if (saved.contains("%") || saved.contains("confidence") || saved.contains("0.975")) {
+                throw new AssertionError("Confidence leaked into " + format);
+            }
         }
     }
 
@@ -163,6 +205,7 @@ public final class LiveSmoke extends Instrumentation {
             double processing = (SystemClock.elapsedRealtime() - start) / 1000.0;
             if (!interim || segments.length() == 0) throw new AssertionError("No interim or final speech");
             Set<Integer> speakers = new HashSet<>();
+            int scored = 0;
             double last = 0;
             for (int i = 0; i < segments.length(); i++) {
                 var item = segments.getJSONObject(i);
@@ -174,13 +217,17 @@ public final class LiveSmoke extends Instrumentation {
                 last = first;
                 int speaker = item.getInt("speaker");
                 if (speaker > 0) speakers.add(speaker);
+                var confidence = item.optJSONArray("confidence");
+                if (confidence != null) {
+                    for (int j = 0; j < confidence.length(); j++) if (!confidence.isNull(j)) ++scored;
+                }
             }
             if (speakers.size() < (expectTwo ? 2 : 1)) throw new AssertionError("Missing speaker labels");
             checkReplay(recording);
             checkExports(segments);
             return String.format(Locale.ROOT,
-                    "%.1fs audio, %.1fs processing, %d updates, %d segments, %d speakers",
-                    duration, processing, updates, segments.length(), speakers.size());
+                    "%.1fs audio, %.1fs processing, %d updates, %d segments, %d speakers, %d scored words",
+                    duration, processing, updates, segments.length(), speakers.size(), scored);
         }
     }
 

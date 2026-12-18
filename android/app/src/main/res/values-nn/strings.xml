@@ -7,6 +7,8 @@
     <string name="ready">Klar</string>
     <string name="timestamps">Tidsstempel</string>
     <string name="speakers">Talarar</string>
+    <string name="confidence">Sikkerheit per ord</string>
+    <string name="confidence_hint">Sikkerheit per ord blir vist med fargar frå raudt (låg) via oransje til grønt (høg). Når du kan trykkje på eit segment for å lytte, held du fingeren på eit ord for å sjå prosenttalet. Elles trykkjer du på ordet.</string>
     <string name="speaker">Talar %1$d</string>
     <string name="transcript">Transkripsjon</string>
     <string name="empty">Ta opp tale eller importer ei lydfil for å starte transkriberinga.</string>

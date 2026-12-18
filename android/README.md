@@ -72,6 +72,26 @@ adb install -r SamiScribe-0.3.1-Android.apk
 These options are available when building the 0.4.0 source. The signed 0.3.1
 download above still uses the **info** button for credits.
 
+### Show word confidence
+
+Turn on [**Word confidence**](../assets/screenshots/android-confidence.png)
+below **Timestamps** and **Speakers**, or in **Settings**, to color the words
+by the model’s confidence. Seven shades run
+from red (lower confidence) through amber to green (higher confidence).
+A high score can still accompany an error. Words without a score keep
+their normal text color.
+
+To see a percentage, press and hold a word in a playable timed segment.
+A regular tap still plays the audio. During live transcription or with
+timestamps hidden, tap a word instead. You can also hover with a mouse
+or stylus. Scores that round to 100% appear as `>99%`. Very small positive
+scores that round to zero appear as `<1%`.
+
+The switch starts off. You can change it during live transcription or
+while reviewing a recording or file. The app remembers your choice. Search,
+copy, sharing and all four transcript exports use the original text without
+the colors or percentages.
+
 ### Pause and continue a recording
 
 * During live transcription, tap **Pause** to turn off microphone capture.
@@ -161,7 +181,8 @@ nonempty final text, segment times, speaker labels, replay duration, subtitle
 syntax, JSON output, WAV export, replay sample fidelity and segment navigation.
 It uses a simulated microphone to check pause, resume and stop while paused.
 It also checks recording rollback, PCM concatenation, exact time offsets and
-speaker numbering across takes.
+speaker numbering across takes. The test verifies confidence alignment and
+checks that the scores stay out of exported files.
 Use an audible clip of at least 10 seconds. The fixture is included only in the
 test APK.
 

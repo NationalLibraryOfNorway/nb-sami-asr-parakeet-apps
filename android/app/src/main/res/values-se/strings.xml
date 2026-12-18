@@ -7,6 +7,8 @@
     <string name="ready">Gárvvis</string>
     <string name="timestamps">Áigemearkkat</string>
     <string name="speakers">Hállit</string>
+    <string name="confidence">Sáni sihkarvuohta</string>
+    <string name="confidence_hint">Sáni sihkarvuohta čájehuvvo ivnniiguin, ruoksadis (vuollegis) čađa oránša ruonái (alla). Go sáhtát deaddilit oasi guldalan dihtii, doala suorpma sáni alde vai oainnát proseantta. Muđui deaddil sáni.</string>
     <string name="speaker">Hálli %1$d</string>
     <string name="transcript">Teaksta</string>
     <string name="empty">Bádde jiena dahje raba jietnafiilla, vai oaččut teavstta.</string>

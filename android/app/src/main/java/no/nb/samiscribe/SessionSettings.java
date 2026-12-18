@@ -25,18 +25,21 @@ final class SessionSettings {
     private final SharedPreferences preferences;
     private final Switch timestamps;
     private final Switch speakers;
+    private final Switch confidence;
     private final Runnable changed;
     private final Runnable languagePicker;
     final RecentAudio recent;
     private Context ui;
     private String language;
 
-    SessionSettings(Activity host, Switch timestamps, Switch speakers, Runnable languagePicker, Runnable changed) {
+    SessionSettings(Activity host, Switch timestamps, Switch speakers, Switch confidence,
+                    Runnable languagePicker, Runnable changed) {
         this.host = host;
         preferences = host.getPreferences(Context.MODE_PRIVATE);
         recent = new RecentAudio(host, preferences);
         this.timestamps = timestamps;
         this.speakers = speakers;
+        this.confidence = confidence;
         this.languagePicker = languagePicker;
         this.changed = changed;
     }
@@ -166,6 +169,8 @@ final class SessionSettings {
         option(dialog, list, R.string.microphone, micTitle(microphone()), this::chooseMicrophone);
         toggle(list, R.string.timestamps, timestamps.isChecked(), timestamps::setChecked);
         toggle(list, R.string.speakers, speakers.isChecked(), speakers::setChecked).setEnabled(speakers.isEnabled());
+        toggle(list, R.string.confidence, confidence.isChecked(), confidence::setChecked)
+                .setTooltipText(ui.getString(R.string.confidence_hint));
         toggle(list, R.string.remember, recent.enabled(), recent::enable);
         option(dialog, list, R.string.default_format, ui.getString(format().label),
                 () -> chooseFormat(true, false, null));
