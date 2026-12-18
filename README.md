@@ -9,7 +9,7 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
-The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording or add to it after stopping.
+The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording, add to it after stopping and [color words by confidence](#word-confidence).
 
 ## Download and install
 
@@ -61,6 +61,24 @@ These features are in the [desktop](#build-the-desktop-app), [Android](android/R
 
 You can continue a live recording while it remains open in the app. Imported files cannot be extended. After **Stop**, speaker analysis starts fresh and uses new numbers for the added take. To match speakers across takes, enable speaker analysis and choose **Transcribe Again** for the combined recording.
 
+### Word confidence
+
+Turn on **Word confidence** to color individual words in a live or finished transcript. Red marks lower scores, amber marks intermediate scores and green marks higher scores. Words without a score keep the usual text color. The switch starts off and remembers your choice. You can change it without running the model again.
+
+- **Desktop** — Hover over a word to see its percentage and raw score. The switch is also available under **View → Show Word Confidence**.
+- **Android** — Press and hold a word in a playable segment. During recording or with timestamps hidden, tap the word.
+- **iPhone** — Press and hold a segment to preview its percentages. To keep them visible, enable **Show percentages** in Settings.
+
+[![Desktop live transcript with word colors and a 53% confidence tooltip on the hovered word](assets/screenshots/desktop-confidence.png)](assets/screenshots/desktop-confidence.png)
+
+| Android | iPhone |
+|:---:|:---:|
+| <a href="assets/screenshots/android-confidence.png"><img src="assets/screenshots/android-confidence.png" width="246" alt="Android with confidence colors enabled"></a> | <a href="assets/screenshots/iphone-confidence.png"><img src="assets/screenshots/iphone-confidence.png" width="254" alt="iPhone with the word confidence switch and color scale"></a> |
+
+Use the colors to find words worth checking against the audio. **Even a green word can be wrong.** Parakeet uses the [lowest token score in each word](https://github.com/mudler/parakeet.cpp/blob/01abde80dd018570f7590bf59fcb46a495e8c0c2/src/transcription.cpp#L190-L243). These scores can change during live transcription and are not calibrated probabilities of correctness. Sámi Scribe applies [whisper.cpp’s seven color bands](https://github.com/ggml-org/whisper.cpp/blob/master/examples/cli/cli.cpp#L386-L391) to Parakeet’s scores, with darker shades for light backgrounds.
+
+Colors and scores stay on screen. Copy, Share, TXT, JSON, SRT and WebVTT keep the same text and timing.
+
 ### Keep the microphone audio
 
 Press **Stop** and wait for the recording to finish. On desktop choose **Export → Recording (.wav)** or **File → Export Recording…**. On [Android](assets/screenshots/android-wav-nn.png) or [iPhone](assets/screenshots/iphone-wav.png), use the download icon or the **⋮ / …** menu and choose **Save recording**. You can save the audio even if no words were recognized. Changing playback speed leaves the saved recording at its original speed.
@@ -96,7 +114,7 @@ Open **Help → Keyboard Shortcuts** for the full list. **Transcription → Enab
 
 ### Settings and privacy
 
-Open **Sámi Scribe → Settings** on Mac, **Edit → Settings** on Windows and Linux or **⋮ / … → Settings** on your phone. Set the language, preferred input, default transcript format, timestamps, speaker analysis and playback options. Choose a speed from 0.5× to 2× and a skip interval of 5, 10, 15 or 30 seconds. Turn off **Follow Playback** to read elsewhere while audio continues.
+Open **Sámi Scribe → Settings** on Mac, **Edit → Settings** on Windows and Linux or **⋮ / … → Settings** on your phone. Set the language, preferred input, default transcript format, timestamps, speaker analysis, word confidence and playback options. Choose a speed from 0.5× to 2× and a skip interval of 5, 10, 15 or 30 seconds. Turn off **Follow Playback** to read elsewhere while audio continues.
 
 | General settings with recent files enabled | Playback settings |
 |:---:|:---:|
@@ -213,7 +231,7 @@ Use a 15–30 second recording with two distinct, successive speakers to exercis
 SAMI_TEST_AUDIO=/absolute/path/to/two-speakers.wav cargo test --locked --release -p sami-scribe two_speaker_recording -- --ignored
 ```
 
-To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including pause and resume, stopping while paused, continuation, recovery from a failed take, source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
+To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including confidence colors and hover scores, search across colored words, score-free exports, pause and resume, stopping while paused, continuation, recovery from a failed take, source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
 
 On macOS and Linux, the desktop executable can also emit final JSON on standard output. Add `--live` to replay the file through the microphone processing mode without pacing it in real time.
 
