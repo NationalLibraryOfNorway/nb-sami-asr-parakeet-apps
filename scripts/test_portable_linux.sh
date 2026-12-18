@@ -47,9 +47,9 @@ wait_for_text() {
     return 1
 }
 wait_for_text 'Transcript|Ready to transcribe' 'Ready to record|microphone|Start recording'
-# Click the Audio file tab in the default 1110 x 740 window and verify a change of mode.
+# Click the Audio files tab in the default 1110 x 740 window and verify a change of mode.
 xdotool mousemove --window "$window" 280 146 click 1
-wait_for_text 'Transcript|Ready to transcribe' 'Choose an audio|drop a file|Transcribe file'
+wait_for_text 'Transcript|Ready to transcribe' 'Choose audio files|drop files here|Transcribe file'
 echo "Verified live and file controls in $shot"
 
 # Require the oldest supported systems to reuse the GUI's cache for both
