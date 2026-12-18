@@ -29,7 +29,7 @@ check_transcript() {
     cat "$docs/result.txt"
     echo
     if grep -q "^ERROR " "$docs/result.txt"; then exit 1; fi
-    python3 - "$docs" "$1" "$label" "${2:-}" <<'PYTEST'
+    python3 - "$docs" "$1" "$label" "${2:-}" "${3:-}" <<'PYTEST'
 import html
 import json
 from pathlib import Path
@@ -39,12 +39,21 @@ import wave
 docs, plain, label = Path(sys.argv[1]), sys.argv[2] == "-plain", sys.argv[3]
 with wave.open(str(docs/"test.wav")) as audio:
     duration = audio.getnframes() / audio.getframerate()
-assert abs(float((docs/"review.txt").read_text()) - duration) < 0.1
+continued = sys.argv[5] == "-testContinue"
+expected_duration = duration * (2 if continued else 1)
+assert abs(float((docs/"review.txt").read_text()) - expected_duration) < 0.001
 if sys.argv[4] == "-testLive":
     with wave.open(str(docs/"export.wav")) as audio:
         assert (audio.getnchannels(),audio.getsampwidth(),audio.getframerate()) == (1, 2, 16000)
-        assert abs(audio.getnframes() / audio.getframerate() - duration) < 0.1
-        assert any(audio.readframes(audio.getnframes()))
+        assert audio.getnframes() == round(expected_duration * 16000)
+        pcm = audio.readframes(audio.getnframes())
+        assert any(pcm)
+        if continued:
+            with wave.open(str(docs/"first.wav")) as original:
+                first = original.readframes(original.getnframes())
+            # Both takes used the same fixture. Extra samples injected during
+            # pauses must be absent and the original PCM must be unchanged.
+            assert pcm == first + first
 else:
     assert not (docs/"export.wav").stat().st_size
 assert (docs/"export.txt").read_bytes() == (docs/"result.txt").read_bytes()
@@ -54,6 +63,17 @@ if plain:
     assert all("speaker" not in s for s in segments)
 else:
     assert {1, 2} <= {s.get("speaker") for s in segments}
+
+if continued:
+    first = json.loads((docs/"first.json").read_text())
+    assert len(segments) == 2 * len(first) and segments[:len(first)] == first
+    offset = max(s.get("speaker", 0) for s in first)
+    for before, after in zip(first, segments[len(first):]):
+        assert after["text"] == before["text"]
+        for key in ("start", "end"):
+            assert abs(after[key] - before[key] - duration) < 0.0011
+        if before.get("speaker"):
+            assert after["speaker"] == offset + before["speaker"]
 
 def cue_time(value, sep):
     ms = round(value * 1000)
@@ -101,4 +121,7 @@ check_translation nb Taler
 check_translation nn Talar
 check_transcript en Speaker -plain
 check_transcript en Speaker -speakers -testLive
+cp "$docs/export.json" "$docs/first.json"
+cp "$docs/export.wav" "$docs/first.wav"
+check_transcript en Speaker -speakers -testLive -testContinue
 echo "Simulator smoke checks passed"

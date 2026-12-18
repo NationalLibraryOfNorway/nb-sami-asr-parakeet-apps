@@ -41,6 +41,7 @@ private struct Studio: View {
     @State private var search = TranscriptSearch()
     @State private var export: SessionExport?
     @State private var confirming = false
+    @State private var recordOptions = false
     @State private var pending: Transition?
 
     private var preview: Bool {
@@ -139,6 +140,15 @@ private struct Studio: View {
         .onChange(of: defaultTimestamps) { recorder.timestamps = defaultTimestamps }
         .onChange(of: defaultSpeakers) { recorder.speakers = defaultSpeakers }
         .onChange(of: speed) { recorder.playback?.setSpeed(speed) }
+        .confirmationDialog(language["continueQuestion"], isPresented: $recordOptions, titleVisibility: .visible) {
+            Button(language["continueRecording"]) {
+                Task { await recorder.record(continuing: true) }
+            }
+            Button(language["newRecording"]) { request(.record) }
+            Button(language["cancel"], role: .cancel) {}
+        } message: {
+            if recorder.speakers { Text(language["speakerReset"]) }
+        }
         .alert(language["unsaved"], isPresented: $confirming) {
             Button(saveLabel) { proceed(saving: true) }
             Button(language["discard"], role: .destructive) { proceed(saving: false) }
@@ -190,13 +200,7 @@ private struct Studio: View {
                 recorder.speakers = args.contains("-speakers")
                 recorder.timestamps = !args.contains("-plain")
                 let audio = URL.documentsDirectory.appending(path: "test.wav")
-                if args.contains("-testLive") {
-                    do { try recorder.replay(audio) }
-                    catch { recorder.failure = error as? RecordingError ?? .fileAccess }
-                } else {
-                    recorder.select(audio)
-                    if !args.contains("-preview") { recorder.transcribe() }
-                }
+                await recorder.runFixture(audio, arguments: args)
             }
         }
         #endif
@@ -387,8 +391,14 @@ private struct Studio: View {
 
     @ViewBuilder private var actions: some View {
         Button {
-            if preview { recorder.transcribe() }
-            else { request(.record) }
+            if preview {
+                recorder.transcribe()
+            } else if recorder.hasRecording {
+                recorder.playback?.pause()
+                recordOptions = true
+            } else {
+                request(.record)
+            }
         } label: {
             Label(language[preview ? "transcribe" : "record"], systemImage: preview ? "text.bubble" : "mic.fill")
                 .fixedSize(horizontal: true, vertical: false)
@@ -415,10 +425,13 @@ private struct Studio: View {
     }
 
     @ViewBuilder private var activeSource: some View {
-        if recorder.recordingSince != nil {
+        if recorder.isRecording {
             Waveform(samples: recorder.history, listening: true)
-            Text(recorder.phase == .opening ? language["recordingLoading"] : language["listening"])
+                .opacity(recorder.paused ? 0.45 : 1)
+            let listening = recorder.phase == .opening ? "recordingLoading" : "listening"
+            Text(language[recorder.paused ? "paused" : listening])
                 .font(.subheadline)
+                .multilineTextAlignment(.center)
         } else {
             if !sourceName.isEmpty { Text(verbatim: sourceName).lineLimit(1).truncationMode(.middle) }
             if let duration = recorder.duration {
@@ -431,28 +444,45 @@ private struct Studio: View {
     }
 
     private var stopBar: some View {
-        HStack(spacing: 12) {
-            if let start = recorder.recordingSince {
-                Circle().fill(Palette.coral).frame(width: 11, height: 11)
-                Text(start, style: .timer).monospacedDigit().font(.headline)
+        HStack(spacing: 8) {
+            if recorder.isRecording {
+                Circle().fill(recorder.paused ? Palette.teal : Palette.coral).frame(width: 10, height: 10)
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    Text(verbatim: clockText(recorder.recordingTime))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("recordingTime")
+                }
+                Spacer(minLength: 0)
+                Button(action: recorder.togglePause) {
+                    Label(language[recorder.paused ? "resume" : "pause"],
+                          systemImage: recorder.paused ? "play.fill" : "pause.fill")
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Palette.mint, in: Capsule())
+                        .foregroundStyle(Palette.ink)
+                }
+                .accessibilityIdentifier("pauseRecording")
             } else {
-                Text(status).font(.headline)
+                Text(status)
                 Spacer()
             }
             if recorder.phase == .stopping || recorder.phase == .requesting {
                 ProgressView()
             } else {
                 Button(action: recorder.stop) {
-                    Label(recorder.recordingSince == nil ? language["cancel"] : language["stop"], systemImage: "stop.fill")
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
+                    Label(language[recorder.isRecording ? "stop" : "cancel"], systemImage: "stop.fill")
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
                         .background(Palette.coral, in: Capsule())
-                        .font(.headline)
                         .foregroundStyle(Palette.ink)
                 }
+                .accessibilityIdentifier("stop")
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .font(.headline)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
         .overlay(alignment: .top) { Divider() }
@@ -555,7 +585,7 @@ private struct Studio: View {
                 Image(systemName: "text.quote").font(.title).foregroundStyle(Palette.teal)
             }
             if recorder.busy {
-                Text(language["waiting"])
+                Text(language[recorder.paused ? "pauseHint" : "waiting"])
             } else if recorder.phase == .preview {
                 Text(language["previewHelp"])
             } else if recorder.phase == .done {
@@ -613,7 +643,8 @@ private struct Studio: View {
 
     private func row(_ segment: Segment, at index: Int, playable: Bool, active: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if recorder.timestamps || (recorder.speakers && segment.speaker > 0) || segment.partial {
+            let live = segment.partial && !recorder.paused
+            if recorder.timestamps || (recorder.speakers && segment.speaker > 0) || live {
                 HStack(spacing: 10) {
                     if playable {
                         Image(systemName: active ? "waveform" : "play.fill")
@@ -626,7 +657,7 @@ private struct Studio: View {
                         Text("\(clockText(segment.start)) – \(clockText(segment.end))")
                             .monospacedDigit().foregroundStyle(Palette.ink.opacity(0.72))
                     }
-                    if segment.partial { Text(language["live"]).foregroundStyle(Palette.teal) }
+                    if live { Text(language["live"]).foregroundStyle(Palette.teal) }
                 }.font(.caption.weight(.semibold))
             }
             search.text(segment.text, at: index)
@@ -722,6 +753,7 @@ private struct Information: View {
                     Text(language["experimental"])
                     Text(language["localHelp"])
                     Text(language["liveHelp"])
+                    Text(language["continueHelp"] + " " + language["speakerReset"])
                 }
                 Section(language["playback"]) {
                     Text(language["reviewHelp"])

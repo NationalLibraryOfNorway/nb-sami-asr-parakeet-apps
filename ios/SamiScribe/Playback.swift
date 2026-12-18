@@ -49,17 +49,45 @@ final class LiveArchive {
     let audio: ReviewAudio
     private let file: AVAudioFile
 
+    private static let settings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: 16_000,
+        AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 16,
+        AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false
+    ]
+
     init() throws {
         audio = try ReviewAudio(recording: SessionFiles())
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: 16_000,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false
-        ]
-        file = try AVAudioFile(forWriting: audio.url, settings: settings)
+        file = try AVAudioFile(forWriting: audio.url, settings: Self.settings)
+    }
+
+    // Build a new WAV off the main thread. Copy signed 16-bit samples in
+    // bounded chunks, preserving the original until the result is playable.
+    static func join(_ first: ReviewAudio, _ second: ReviewAudio) throws -> ReviewAudio {
+        guard first.isRecording, second.isRecording else { throw RecordingError.appendError }
+        let audio = try ReviewAudio(recording: SessionFiles())
+        let output = try AVAudioFile(forWriting: audio.url, settings: settings,
+                                     commonFormat: .pcmFormatInt16, interleaved: true)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: output.processingFormat, frameCapacity: 32_768)
+        else { throw RecordingError.appendError }
+        for source in [first, second] {
+            let input = try AVAudioFile(forReading: source.url, commonFormat: .pcmFormatInt16, interleaved: true)
+            guard input.processingFormat == output.processingFormat, input.length > 0 else {
+                throw RecordingError.appendError
+            }
+            var remaining = input.length
+            while remaining > 0 {
+                guard !Thread.current.isCancelled else { throw RecordingError.appendError }
+                let count = min(remaining, Int64(buffer.frameCapacity))
+                try input.read(into: buffer, frameCount: AVAudioFrameCount(count))
+                guard buffer.frameLength > 0 else { throw RecordingError.appendError }
+                try output.write(from: buffer)
+                remaining -= Int64(buffer.frameLength)
+            }
+        }
+        return audio
     }
 
     func append(_ pcm: [Float]) throws {
@@ -83,7 +111,7 @@ final class Playback {
     private(set) var activeIndex: Int?
     var segments: [Segment] = []
     private var ticker: Task<Void, Never>?
-    var duration: Double { player.duration }
+    let duration: Double
 
     func setSpeed(_ speed: Double) {
         player.rate = Float(speed)
@@ -101,6 +129,13 @@ final class Playback {
     init(_ audio: ReviewAudio) throws {
         self.audio = audio
         player = try AVAudioPlayer(contentsOf: audio.url)
+        if audio.isRecording {
+            // Derive the append offset from PCM frames, including trailing silence.
+            let wav = try AVAudioFile(forReading: audio.url)
+            duration = Double(wav.length) / wav.processingFormat.sampleRate
+        } else {
+            duration = player.duration
+        }
         player.enableRate = true
         player.rate = Float(UserDefaults.standard.object(forKey: "playbackSpeed") as? Double ?? 1)
         #if DEBUG && targetEnvironment(simulator)

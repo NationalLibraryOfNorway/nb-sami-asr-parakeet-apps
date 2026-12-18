@@ -5,7 +5,7 @@ import AVFoundation
 enum RecordingError: String, Error {
     case monoConversion, conversionFailed, noTrack, microphoneChanged, microphoneBacklog
     case microphoneMissing, microphoneStart, fileAccess, fileEmpty, modelsMissing
-    case parakeetFailure, nemotronFailure, engineStopped, playbackError, exportError
+    case parakeetFailure, nemotronFailure, engineStopped, playbackError, exportError, appendError
 }
 
 /// One converter per session preserves resampler state across input buffers.
@@ -96,10 +96,26 @@ final class LiveInput {
     let format: AVAudioFormat
     private let gate = NSCondition()
     private var buffers = [AVAudioPCMBuffer]()
+    private var paused = false
+    private var frames: Int64 = 0
     private var closed = false
     private var failure: Error?
 
     init(format: AVAudioFormat) { self.format = format }
+
+    // Keep the tap and the worker in one session across pauses. Count the
+    // input we actually accepted, independent of recognition latency.
+    var duration: Double {
+        gate.lock()
+        defer { gate.unlock() }
+        return Double(frames) / format.sampleRate
+    }
+
+    func setPaused(_ value: Bool) {
+        gate.lock()
+        paused = value
+        gate.unlock()
+    }
 
     func read() throws -> AVAudioPCMBuffer? {
         gate.lock()
@@ -132,11 +148,12 @@ final class LiveInput {
         }
         gate.lock()
         defer { gate.unlock() }
-        guard !closed else { return }
+        guard !closed, !paused else { return }
         if buffers.count >= 256 {
             failure = RecordingError.microphoneBacklog
             closed = true
         } else {
+            frames += Int64(copy.frameLength)
             buffers.append(copy)
         }
         gate.signal()
@@ -146,7 +163,6 @@ final class LiveInput {
 @MainActor
 final class Microphone {
     private var engine: AVAudioEngine?
-    private var input: LiveInput?
 
     func start() throws -> LiveInput {
         let session = AVAudioSession.sharedInstance()
@@ -170,7 +186,6 @@ final class Microphone {
             node.installTap(onBus: 0, bufferSize: 4096, format: format,
                             block: input.receive)
             self.engine = engine
-            self.input = input
             engine.prepare()
             try engine.start()
             return input
@@ -181,6 +196,10 @@ final class Microphone {
         }
     }
 
+    func pause() { engine?.pause() }
+
+    func resume() throws { try engine?.start() }
+
     func owns(_ candidate: AVAudioEngine) -> Bool { engine === candidate }
 
     func stop() {
@@ -188,8 +207,6 @@ final class Microphone {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         self.engine = nil
-        input?.finish()
-        input = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

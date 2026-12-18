@@ -42,7 +42,28 @@ final class Recorder {
     private(set) var elapsed: Double = 0
     private(set) var duration: Double?
     private(set) var history = [Float](repeating: 0, count: 44)
-    private(set) var recordingSince: Date?
+    private var liveInput: LiveInput?
+    private(set) var paused = false
+    var isRecording: Bool { liveInput != nil }
+    var recordingTime: Double { (previousTake?.player.duration ?? 0) + (liveInput?.duration ?? 0) }
+
+    // The existing player owns the original protected WAV and finalized cues.
+    // Keep both and their saved flags until the combined file can be played.
+    @MainActor private struct PreviousTake {
+        let player: Playback
+        let phase: Phase
+        let detectedSpeakers: Bool
+        let lastSpeaker: Int
+
+        func adding(_ segments: [Segment]) -> [Segment] {
+            player.segments + segments.map { cue in
+                Segment(start: player.duration + cue.start, end: player.duration + cue.end,
+                        speaker: cue.speaker > 0 ? lastSpeaker + cue.speaker : 0,
+                        text: cue.text, partial: cue.partial)
+            }
+        }
+    }
+    private var previousTake: PreviousTake?
     private(set) var detectedSpeakers = false
     private let microphone = Microphone()
     private var worker: Thread?
@@ -92,8 +113,8 @@ final class Recorder {
         history = [Float](repeating: 0, count: 44)
     }
 
-    func record() async {
-        guard !busy else { return }
+    func record(continuing: Bool = false) async {
+        guard !busy, !continuing || hasRecording else { return }
         playback?.pause()
         let previous = phase
         phase = .requesting
@@ -108,12 +129,56 @@ final class Recorder {
         }
         phase = previous
         do {
-            let input = try microphone.start()
-            recordingSince = Date()
-            start(.microphone(input), name: .microphone)
+            startCapture(try microphone.start(), name: .microphone, continuing: continuing)
         } catch {
             failure = error as? RecordingError ?? .microphoneStart
         }
+    }
+
+    private func startCapture(_ input: LiveInput, name: InputName, continuing: Bool) {
+        if continuing {
+            guard let playback, playback.audio.isRecording else {
+                microphone.stop()
+                input.finish()
+                failure = .appendError
+                return
+            }
+            previousTake = PreviousTake(player: playback, phase: phase, detectedSpeakers: detectedSpeakers,
+                                        lastSpeaker: segments.map(\.speaker).max() ?? 0)
+            self.playback = nil
+            elapsed = playback.duration
+            duration = nil
+            history = [Float](repeating: 0, count: 44)
+        } else {
+            clear()
+        }
+        liveInput = input
+        start(.microphone(input, previous: previousTake?.player.audio), name: name)
+    }
+
+    func togglePause() {
+        guard let input = liveInput else { return }
+        if paused {
+            input.setPaused(false)
+            do {
+                try microphone.resume()
+                paused = false
+            } catch {
+                input.setPaused(true)
+                failure = .microphoneStart
+            }
+        } else {
+            input.setPaused(true)
+            microphone.pause()
+            paused = true
+        }
+    }
+
+    private func finishCapture() {
+        microphone.stop()
+        liveInput?.finish()
+        liveInput = nil
+        paused = false
     }
 
     @discardableResult
@@ -138,37 +203,13 @@ final class Recorder {
         file.segments = []
         file.seek(0)
         let alreadySaved = recordingSaved
+        clear()
         start(.file(file.audio), name: name)
         recordingSaved = alreadySaved
         playback = file
     }
 
-    #if DEBUG && targetEnvironment(simulator)
-    // Exercise the same tap, converter and live engine as recording without
-    // requesting access to a physical microphone. Use a short fixture.
-    func replay(_ url: URL) throws {
-        let file = try AVAudioFile(forReading: url)
-        let input = LiveInput(format: file.processingFormat)
-        guard file.length > 0, file.length <= 4096 * 256,
-              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)
-        else { throw RecordingError.fileAccess }
-        // Keep the entire fixture below the live backlog limit. This path is
-        // compiled only for the Debug simulator target.
-        var remaining = file.length
-        while remaining > 0 {
-            try file.read(into: buffer, frameCount: AVAudioFrameCount(min(remaining, 4096)))
-            guard buffer.frameLength > 0 else { break }
-            remaining -= Int64(buffer.frameLength)
-            input.receive(buffer, AVAudioTime(hostTime: 0))
-        }
-        input.finish()
-        recordingSince = Date()
-        start(.microphone(input), name: .replay)
-    }
-    #endif
-
     private func start(_ source: Source, name: InputName) {
-        clear()
         phase = .opening
         inputName = name
         detectedSpeakers = speakers
@@ -181,57 +222,49 @@ final class Recorder {
         switch update {
         case let .opened(duration):
             self.duration = duration
-            if phase != .stopping { phase = recordingSince == nil ? .file : .live }
+            if phase != .stopping { phase = isRecording ? .live : .file }
         case .review(let audio):
             playback = audio.flatMap { try? Playback($0) }
         case let .progress(seconds, segments, volume):
-            elapsed = seconds
-            if let segments { self.segments = segments }
-            if recordingSince != nil {
+            elapsed = (previousTake?.player.duration ?? 0) + seconds
+            if let segments { self.segments = previousTake?.adding(segments) ?? segments }
+            if isRecording {
                 history.removeFirst()
                 history.append(volume)
             }
         case let .ended(error, cancelled):
-            microphone.stop()
-            recordingSince = nil
+            finishCapture()
             worker = nil
             UIApplication.shared.isIdleTimerDisabled = savedIdlePreference
             phase = (cancelled || error != nil) ? .cancelled : .done
+            failure = cancelled ? nil : error
+            if let previous = previousTake {
+                previousTake = nil
+                // Require a complete new take to the nearest 16 kHz sample.
+                if !cancelled, error == nil, let playback, elapsed > previous.player.duration,
+                   abs(playback.duration - elapsed) < 0.5 / 16_000 {
+                    recordingSaved = false
+                    if segments != previous.player.segments { transcriptSaved = false }
+                    detectedSpeakers = detectedSpeakers || previous.detectedSpeakers
+                } else {
+                    if !cancelled && error == nil && elapsed > previous.player.duration { failure = .appendError }
+                    playback = previous.player
+                    segments = previous.player.segments
+                    elapsed = previous.player.duration
+                    detectedSpeakers = previous.detectedSpeakers
+                    phase = previous.phase
+                }
+            }
             playback?.segments = segments
-            if !cancelled {
-                failure = error
-                if error == nil && !segments.isEmpty && playback == nil { failure = .playbackError }
-            }
-            #if DEBUG && targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("-testAudio") {
-                let output = URL.documentsDirectory.appending(path: "result.txt")
-                let language = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey)
-                    .flatMap(AppLanguage.init(rawValue:)) ?? .english
-                let result = error.map { "ERROR " + language[$0.rawValue] } ?? transcript(in: language)
-                for format in TranscriptFormat.allCases {
-                    let path = URL.documentsDirectory.appending(path: "export." + format.rawValue)
-                    try? exportData(format, in: language).write(to: path, options: .atomic)
-                }
-                if let audio = playback?.audio, audio.isRecording {
-                    let path = URL.documentsDirectory.appending(path: "export.wav")
-                    try? FileManager.default.removeItem(at: path)
-                    try? FileManager.default.copyItem(at: audio.url, to: path)
-                }
-                let ready = playback?.duration ?? 0
-                let review = URL.documentsDirectory.appending(path: "review.txt")
-                try? String(ready).write(to: review, atomically: true, encoding: .utf8)
-                try? result.write(to: output, atomically: true, encoding: .utf8)
-            }
-            #endif
+            if !cancelled && failure == nil && !segments.isEmpty && playback == nil { failure = .playbackError }
         }
     }
 
     func stop() {
         guard busy, phase != .requesting, phase != .stopping else { return }
         phase = .stopping
-        if recordingSince != nil {
-            recordingSince = nil
-            microphone.stop() // Let the worker drain queued audio and flush the last sentence.
+        if isRecording {
+            finishCapture() // Drain queued audio and flush the last sentence, including when paused.
         } else {
             worker?.cancel()
         }
@@ -243,6 +276,96 @@ final class Recorder {
     }
 
     func endRecordingIfNeeded() {
-        if recordingSince != nil { stop() }
+        if isRecording { stop() }
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension Recorder {
+    // Use the real queue, resampler, worker and WAV writer without requesting
+    // microphone access. Fixtures must fit in the bounded live input queue.
+    private func replay(_ url: URL, continuing: Bool, testPauses: Bool) throws {
+        let file = try AVAudioFile(forReading: url)
+        let input = LiveInput(format: file.processingFormat)
+        guard file.length > 0, file.length <= 4096 * 256,
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4096)
+        else { throw RecordingError.fileAccess }
+        startCapture(input, name: .replay, continuing: continuing)
+        defer { stop() }
+        var remaining = file.length
+        while remaining > 0 {
+            try file.read(into: buffer, frameCount: AVAudioFrameCount(min(remaining, 4096)))
+            guard buffer.frameLength > 0 else { break }
+            remaining -= Int64(buffer.frameLength)
+            if testPauses && remaining % 3 == 0 {
+                let checkpoint = recordingTime
+                togglePause()
+                input.receive(buffer, AVAudioTime(hostTime: 0))
+                guard paused, checkpoint == recordingTime else { throw RecordingError.appendError }
+                togglePause()
+            }
+            input.receive(buffer, AVAudioTime(hostTime: 0))
+        }
+        if testPauses { togglePause() } // Stop must work while paused, too.
+    }
+
+    private func waitForResult() async throws {
+        while busy { try await Task.sleep(for: .milliseconds(50)) }
+        if let failure { throw failure }
+    }
+
+    private func checkContinuation(_ url: URL) async throws {
+        guard let original = playback, hasRecording else { throw RecordingError.appendError }
+        transcriptSaved = true
+        recordingSaved = true
+        let format = try AVAudioFile(forReading: url).processingFormat
+        for error: RecordingError? in [nil, .microphoneChanged] {
+            let input = LiveInput(format: format)
+            startCapture(input, name: .replay, continuing: true)
+            input.finish(error: error)
+            stop()
+            do { try await waitForResult() }
+            catch RecordingError.microphoneChanged where error == .microphoneChanged { failure = nil }
+            guard playback === original, segments == original.segments, transcriptSaved, recordingSaved
+            else { throw RecordingError.appendError }
+        }
+        try replay(url, continuing: true, testPauses: true)
+        try await waitForResult()
+        guard playback !== original, !recordingSaved, !transcriptSaved,
+              playback?.segments == segments else { throw RecordingError.appendError }
+    }
+
+    func runFixture(_ url: URL, arguments: [String]) async {
+        let output = URL.documentsDirectory.appending(path: "result.txt")
+        let language = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey)
+            .flatMap(AppLanguage.init(rawValue:)) ?? .english
+        do {
+            if arguments.contains("-testLive") {
+                let append = arguments.contains("-testContinue")
+                try replay(url, continuing: false, testPauses: append)
+                try await waitForResult()
+                if append { try await checkContinuation(url) }
+            } else {
+                guard select(url), !hasRecording else { throw RecordingError.fileAccess }
+                if arguments.contains("-preview") { return }
+                transcribe()
+                try await waitForResult()
+            }
+            for format in TranscriptFormat.allCases {
+                let path = URL.documentsDirectory.appending(path: "export." + format.rawValue)
+                try exportData(format, in: language).write(to: path, options: .atomic)
+            }
+            if let audio = playback?.audio, audio.isRecording {
+                let path = URL.documentsDirectory.appending(path: "export.wav")
+                try? FileManager.default.removeItem(at: path)
+                try FileManager.default.copyItem(at: audio.url, to: path)
+            }
+            let review = URL.documentsDirectory.appending(path: "review.txt")
+            try String(playback?.duration ?? 0).write(to: review, atomically: true, encoding: .utf8)
+            try transcript(in: language).write(to: output, atomically: true, encoding: .utf8)
+        } catch {
+            try? "ERROR \(error)".write(to: output, atomically: true, encoding: .utf8)
+        }
+    }
+}
+#endif

@@ -5,6 +5,15 @@
 "onDevice" = "On device";
 "record" = "Record";
 "import" = "Import";
+"resume" = "Resume";
+"paused" = "Recording paused";
+"pauseHint" = "Tap Resume to keep recording or Stop to review the audio.";
+"continueQuestion" = "Continue this recording?";
+"continueRecording" = "Continue recording";
+"newRecording" = "Start a new recording";
+"appendError" = "Could not extend the recording. The original is unchanged. Check available storage and try again.";
+"continueHelp" = "Pause and resume without adding silence. After stopping, choose Record and then Continue recording.";
+"speakerReset" = "Speaker matching starts over after a stop. Use Transcribe again to match speakers across the whole recording.";
 "stop" = "Stop";
 "cancel" = "Cancel";
 "timestamps" = "Timestamps";

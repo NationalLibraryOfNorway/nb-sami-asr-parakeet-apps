@@ -5,6 +5,15 @@
 "onDevice" = "På eininga";
 "record" = "Ta opp";
 "import" = "Importer";
+"resume" = "Hald fram";
+"paused" = "Opptak sett på pause";
+"pauseHint" = "Trykk på «Hald fram» for å ta opp meir eller «Stopp» for å lytte.";
+"continueQuestion" = "Vil du halde fram med opptaket?";
+"continueRecording" = "Hald fram med opptaket";
+"newRecording" = "Start eit nytt opptak";
+"appendError" = "Klarte ikkje å forlengje opptaket. Originalen er uendra. Sjekk ledig lagringsplass og prøv igjen.";
+"continueHelp" = "Set opptaket på pause og hald fram utan å leggje til stille. Etter ein stopp kan du velje «Ta opp» og så «Hald fram med opptaket».";
+"speakerReset" = "Talarar får nye nummer etter ein stopp. Vel «Transkriber på nytt» for å samanlikne talarar i heile opptaket.";
 "stop" = "Stopp";
 "cancel" = "Avbryt";
 "timestamps" = "Tidsstempel";

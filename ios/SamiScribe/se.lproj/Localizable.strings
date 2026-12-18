@@ -5,6 +5,15 @@
 "onDevice" = "Dán ovttadagas";
 "record" = "Bádde";
 "import" = "Raba fiilla";
+"resume" = "Joatkke";
+"paused" = "Bádden lea gaskaboddosaččat bissehuvvon";
+"pauseHint" = "Vállje «Joatkke» jus háliidat báddet eanet dahje «Bisset» jus háliidat guldalit.";
+"continueQuestion" = "Háliidatgo joatkit dán báddema?";
+"continueRecording" = "Joatkke báddema";
+"newRecording" = "Álggat ođđa báddema";
+"appendError" = "Ii sáhttán guhkidit báddema. Álgoálgosaš bádden lea rievdatkeahttá. Dárkkis vurkenlanja ja geahččal ođđasit.";
+"continueHelp" = "Sáhtát bisset báddema gaskkal ja joatkit almmá go šaddá jaskat boddu. Maŋŋá go leat bissehan báddema, vállje «Bádde» ja «Joatkke báddema».";
+"speakerReset" = "Hállit ožžot ođđa nummariid. Vállje «Čále ođđasit» jus háliidat buohtastahttit hálliid olles báddemis.";
 "stop" = "Bisset";
 "cancel" = "Šluhtte";
 "timestamps" = "Áigemearkkat";

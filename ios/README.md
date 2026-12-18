@@ -58,14 +58,23 @@ The scripts honor `SAMI_MODELS` and `CARGO_TARGET_DIR` for alternative model and
 
 ## Transcribe
 
+The following controls are in the 0.4.0 source build. The downloads above are for 0.3.1.
+
 - Tap the [globe at the top right](../assets/screenshots/iphone-language.png) to choose **English** (default), **Davvisámegiella** (Northern Sámi), **Norsk bokmål** or **Norsk nynorsk**. The app remembers your choice. You can switch during transcription. Controls and speaker labels change immediately while the Northern Sámi words, timestamps and speaker numbers stay the same.
 - Choose **Speaker labels** before starting to run NVIDIA Nemotron-3-Diarization. You can hide and restore labels on an analyzed transcript. Enabling this after an unlabeled session applies to the next session.
 - Tap **Import** and select an audio file from Files. [Preview the audio](../assets/screenshots/iphone-preview.png) with Play, adjust the position with the slider, or tap **Change file**. Tap **Transcribe** when you are ready. The app uses AVFoundation for decoding and resamples to 16 kHz mono. WAV and M4A are good starting points.
-- For live speech, choose **Record**, grant microphone access and keep the app in the foreground. **Stop** drains the audio queue and finalizes provisional text. A phone call or moving to the background ends microphone capture.
+- For live speech, choose **Record**, grant microphone access and keep the app in the foreground. **Pause** freezes the recording timer and stops capture. **Resume** continues with the same speaker analysis. The pause adds no silence to the audio or timestamps.
+- **Stop** works while recording or paused. It finishes processing captured audio and makes the recording available for playback and export. A phone call or moving to the background ends microphone capture.
+
+### Add to a stopped recording
+
+While the live recording is still open, choose **Record → Continue recording**. New audio begins at the exact end of the previous recording, including any silence you recorded. The time between takes is skipped. **Start a new recording** replaces the session after any unsaved-work prompt. **Cancel** keeps it as is. You can only continue a recording made in this session, even if an imported file is a WAV from Sámi Scribe.
+
+Each new take after **Stop** uses the current **Speaker labels** setting and starts assigning numbers after the highest existing speaker number. A returning speaker may get a new number. To match speakers across the whole recording, enable **Speaker labels** and choose **More → Transcribe again**.
+
+After stopping again, the player, transcript, subtitles and WAV cover all takes. Save the updated files again to keep a copy. Earlier exports stay as they were. If no audio arrives or the new take fails, the previous recording and transcript remain available.
 
 ## Review and export
-
-The following controls are in the 0.4.0 source build. The downloads above are for 0.3.1.
 
 - **Timestamps** are on by default. Tap a timed segment to listen from that point. The current segment is highlighted as playback continues. Use the player to restart, pause, resume or seek.
 - Tap the speed beside the player or choose **More (…) → Playback**. Jump to the previous or next segment, skip by the configured number of seconds or select a speed from 0.5× to 2×. Turn off **Follow playback** to read elsewhere without automatic scrolling.
@@ -77,7 +86,7 @@ The following controls are in the 0.4.0 source build. The downloads above are fo
 - **Remember recent files** is off by default. Enabling it keeps the names and file access bookmarks for up to ten imports on the phone. Choose **More → Open Recent** to reopen a file. Clear the list or switch it off to remove those bookmarks. The originals are unaffected.
 - **More → Help and About** includes model credits, version information and links to accuracy results, releases and issue reporting.
 
-Save work before leaving the app. iOS can terminate a background app without a confirmation dialog. Live review uses a protected temporary WAV file, about 2 MB per minute. Clearing or replacing a session removes the replay. On launch the app removes temporary files from interrupted sessions.
+Save work before leaving the app. iOS can terminate a background app without a confirmation dialog. Live review uses a protected temporary WAV file, about 2 MB per minute. When you continue a recording, keep enough space for a second copy while the app joins the takes. Clearing or replacing a session removes the replay. On launch the app removes temporary files from interrupted sessions.
 
 ## Reproduce the simulator checks
 
@@ -89,4 +98,4 @@ ios/test-simulator.sh "$SIMULATOR_ID" \
   "$TWO_SPEAKER_WAV"
 ```
 
-The script installs the Debug build and writes the fixture and test output in the app’s simulator container. It checks that all four languages produce the same words, timestamps and speaker numbers with localized speaker labels. It also checks plain text with both switches off, live replay with both switches on, player duration, all four transcript formats including subtitle timing, and the live WAV sample format and duration. Replay feeds the microphone queue without accessing a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.
+The script installs the Debug build and writes the fixture and test output in the app’s simulator container. It checks that all four languages produce the same words, timestamps and speaker numbers with localized speaker labels. It also checks plain text with both switches off, live replay with both switches on, player duration, all four transcript formats including subtitle timing, and the live WAV sample format and duration. The continuation check injects extra buffers during pauses, stops while paused and appends the same fixture after an empty and a failed attempt. It checks the combined WAV sample by sample, the exact playback duration, subtitle offsets, new speaker numbers and the saved state. Replay feeds the microphone queue without accessing a hardware microphone. The replay and diagnostic output are excluded from physical-device and Release builds.
