@@ -15,7 +15,7 @@ struct SamiScribeApp: App {
     }
 }
 
-private enum Palette {
+enum Palette {
     static let paper = Color(red: 0.965, green: 0.970, blue: 0.955)
     static let ink = Color(red: 0.065, green: 0.165, blue: 0.18)
     static let teal = Color(red: 0.025, green: 0.395, blue: 0.375)
@@ -32,6 +32,8 @@ private struct Studio: View {
     @State private var copied = false
     @AppStorage("defaultTimestamps") private var defaultTimestamps = true
     @AppStorage("defaultSpeakers") private var defaultSpeakers = false
+    @AppStorage("showConfidence") private var showConfidence = false
+    @AppStorage("confidencePercentages") private var percentages = false
     @AppStorage("exportFormat") private var format: TranscriptFormat = .txt
     @AppStorage("playbackSpeed") private var speed = 1.0
     @AppStorage("followPlayback") private var follow = true
@@ -502,7 +504,7 @@ private struct Studio: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 10) {
             Toggle(isOn: $recorder.timestamps) {
                 Label(language["timestamps"], systemImage: "clock")
             }.accessibilityIdentifier("timestamps")
@@ -516,9 +518,40 @@ private struct Studio: View {
                 }
             }
             .disabled(recorder.busy && !recorder.detectedSpeakers)
+            Divider()
+            Toggle(isOn: $showConfidence) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(language["confidence"], systemImage: "paintpalette")
+                    if showConfidence {
+                        HStack(spacing: 4) {
+                            Text(language["confidenceLow"])
+                            ForEach(TranscriptSearch.colors.indices, id: \.self) { i in
+                                Circle().fill(TranscriptSearch.colors[i]).frame(width: 7, height: 7)
+                            }
+                            Text(language["confidenceHigh"])
+                        }
+                        .font(.caption)
+                        if !percentages {
+                            Text(language["confidenceHint"]).font(.caption).foregroundStyle(Palette.ink.opacity(0.72))
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("confidence")
+            .accessibilityLabel(language["confidence"])
+            .accessibilityHint(language["confidenceHint"])
         }
         .padding(16)
         .background(.white, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func copy(_ text: String) {
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            copied = false
+        }
     }
 
     private var transcriptHeader: some View {
@@ -530,13 +563,7 @@ private struct Studio: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !recorder.segments.isEmpty {
                     Button {
-                        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: recorder.transcript(in: language)]],
-                                                      options: [.localOnly: true])
-                        copied = true
-                        Task {
-                            try? await Task.sleep(for: .seconds(2))
-                            copied = false
-                        }
+                        copy(recorder.transcript(in: language))
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 40, height: 44)
                     }
@@ -625,15 +652,37 @@ private struct Studio: View {
         let current = recorder.playback?.activeIndex
         return LazyVStack(alignment: .leading, spacing: 4) {
             ForEach(Array(recorder.segments.enumerated()), id: \.offset) { index, segment in
+                let scored = showConfidence && segment.confidence != nil
                 let content = row(segment, at: index, playable: playable, active: index == current)
-                Group {
+                let item = Group {
                     if playable {
                         Button { recorder.play(from: segment.start) } label: { content }
                             .buttonStyle(.plain)
                             .accessibilityHint(language["playSegment"])
                             .accessibilityIdentifier("segment-\(index)")
+                    } else if scored {
+                        content
                     } else {
                         content.textSelection(.enabled)
+                    }
+                }
+                Group {
+                    if scored {
+                        item.contextMenu {
+                            // Always copy the original words, even with numbers visible.
+                            Button { copy(segment.text) } label: {
+                                Label(language["copySegment"], systemImage: "doc.on.doc")
+                            }
+                        } preview: {
+                            Text(search.line(segment.text, at: index, confidence: segment.confidence, percentages: true))
+                                .lineSpacing(5)
+                                .frame(width: 280, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding()
+                                .background(Palette.paper)
+                        }
+                    } else {
+                        item
                     }
                 }
                 .id(index)
@@ -660,9 +709,10 @@ private struct Studio: View {
                     if live { Text(language["live"]).foregroundStyle(Palette.teal) }
                 }.font(.caption.weight(.semibold))
             }
-            search.text(segment.text, at: index)
+            Text(search.line(segment.text, at: index, confidence: showConfidence ? segment.confidence : nil,
+                             percentages: percentages))
                 .lineSpacing(4)
-                .opacity(segment.partial ? 0.65 : 1)
+                .opacity(segment.partial && !showConfidence ? 0.65 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 9)
@@ -757,6 +807,7 @@ private struct Information: View {
                 }
                 Section(language["playback"]) {
                     Text(language["reviewHelp"])
+                    Text(language["confidenceHelp"])
                     Text(language["formats"])
                 }
                 Section(language["models"]) {

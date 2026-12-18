@@ -16,6 +16,13 @@
 "speakerReset" = "Speaker matching starts over after a stop. Use Transcribe again to match speakers across the whole recording.";
 "stop" = "Stop";
 "cancel" = "Cancel";
+"copySegment" = "Copy segment";
+"confidence" = "Word confidence";
+"confidenceLow" = "Low";
+"confidenceHigh" = "High";
+"confidenceHint" = "Hold a segment for percentages";
+"confidenceNumbers" = "Show percentages";
+"confidenceHelp" = "Word confidence runs from red for lower scores through amber to green for higher scores. Even high scores can be wrong. Hold a segment for percentages or turn on Show percentages in Settings. Copy, Share and exports keep the original words.";
 "timestamps" = "Timestamps";
 "speakers" = "Speaker labels";
 "speaker" = "Speaker";

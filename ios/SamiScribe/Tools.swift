@@ -117,6 +117,8 @@ struct Preferences: View {
     @AppStorage("followPlayback") private var follow = true
     @AppStorage("defaultTimestamps") private var timestamps = true
     @AppStorage("defaultSpeakers") private var speakers = false
+    @AppStorage("showConfidence") private var showConfidence = false
+    @AppStorage("confidencePercentages") private var percentages = false
     @AppStorage("preferBuiltInMic") private var builtIn = false
     @Bindable var recent: RecentFiles
 
@@ -145,6 +147,12 @@ struct Preferences: View {
                         .accessibilityIdentifier("defaultTimestamps")
                     Toggle(language["speakers"], isOn: $speakers)
                         .accessibilityIdentifier("defaultSpeakers")
+                    Toggle(language["confidence"], isOn: $showConfidence)
+                        .accessibilityIdentifier("showConfidence")
+                    if showConfidence {
+                        Toggle(language["confidenceNumbers"], isOn: $percentages)
+                            .accessibilityIdentifier("confidencePercentages")
+                    }
                 }
                 Section(language["playback"]) {
                     SpeedPicker(language: language)
@@ -192,14 +200,49 @@ struct TranscriptSearch {
         cursor = (cursor + matches.count + step) % matches.count
     }
 
-    func text(_ text: String, at index: Int) -> Text {
-        guard let hit = selected, hit.index == index else { return Text(verbatim: text) }
-        var highlighted = AttributedString(text)
-        if let range = Range(hit.range, in: highlighted) {
-            highlighted[range].backgroundColor = Color.yellow.opacity(0.65)
-            highlighted[range].font = .body.bold()
+    // Seven light-background colors with the cubic scaling used by whisper.cpp.
+    static let colors: [Color] = [0xB42332, 0xB63A14, 0xA84706, 0x945900, 0x806400, 0x58730E, 0x08734B].map { rgb in
+        Color(.sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+              blue: Double(rgb & 255) / 255, opacity: 1)
+    }
+
+    private func percentage(_ score: Double) -> String {
+        let rounded = Int((score * 100).rounded())
+        if rounded == 100 { return ">99%" }
+        if score > 0 && rounded == 0 { return "<1%" }
+        return "\(rounded)%"
+    }
+
+    // Find against the original text so phrase matches can cross word scores.
+    // Append styled copies of the original slices without changing search indices.
+    func line(_ text: String, at index: Int, confidence: [Double?]?, percentages: Bool = false) -> AttributedString {
+        var source = AttributedString(text)
+        if let hit = selected, hit.index == index, let range = Range(hit.range, in: source) {
+            source[range].backgroundColor = Color.yellow.opacity(0.65)
+            source[range].font = .body.bold()
         }
-        return Text(highlighted)
+        guard let confidence else { return source }
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard words.count == confidence.count else { return source }
+
+        var result = AttributedString()
+        var cursor = source.startIndex
+        for (word, score) in zip(words, confidence) {
+            guard let score, (0...1).contains(score),
+                  let range = Range(word.startIndex..<word.endIndex, in: source) else { continue }
+            source[range].foregroundColor = Self.colors[min(6, Int(7 * score * score * score))]
+            guard percentages else { continue }
+            result.append(AttributedString(source[cursor..<range.upperBound]))
+            var percent = AttributedString("\u{202F}" + percentage(score))
+            percent.font = .caption2.weight(.medium)
+            percent.baselineOffset = 3
+            percent.foregroundColor = Palette.ink.opacity(0.72)
+            result.append(percent)
+            cursor = range.upperBound
+        }
+        guard percentages else { return source }
+        result.append(AttributedString(source[cursor...]))
+        return result
     }
 }
 

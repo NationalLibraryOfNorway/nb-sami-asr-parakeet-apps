@@ -19,7 +19,7 @@ check_transcript() {
     for file in result.txt review.txt export.txt export.json export.vtt export.srt export.wav; do
         : > "$docs/$file"
     done
-    xcrun simctl launch --terminate-running-process "$id" "$bundle" -testAudio -interfaceLanguage "$language" "$@"
+    xcrun simctl launch --terminate-running-process "$id" "$bundle" -testAudio -testConfidence -showConfidence YES -interfaceLanguage "$language" "$@"
     seconds=0
     while [ ! -s "$docs/result.txt" ] && [ "$seconds" -lt 120 ]; do
         sleep 1
@@ -56,9 +56,13 @@ if sys.argv[4] == "-testLive":
             assert pcm == first + first
 else:
     assert not (docs/"export.wav").stat().st_size
-assert (docs/"export.txt").read_bytes() == (docs/"result.txt").read_bytes()
+text = (docs/"export.txt").read_text()
+assert text == (docs/"result.txt").read_text()
 segments = json.loads((docs/"export.json").read_text())
 assert len(segments) >= 2 and all(s["text"] and not s["partial"] for s in segments)
+assert all("confidence" not in s for s in segments)
+assert all(s["text"] in text for s in segments)
+assert text.count("%") == sum(s["text"].count("%") for s in segments)
 if plain:
     assert all("speaker" not in s for s in segments)
 else:

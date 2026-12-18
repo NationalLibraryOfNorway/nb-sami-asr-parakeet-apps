@@ -16,6 +16,13 @@
 "speakerReset" = "Talarar får nye nummer etter ein stopp. Vel «Transkriber på nytt» for å samanlikne talarar i heile opptaket.";
 "stop" = "Stopp";
 "cancel" = "Avbryt";
+"copySegment" = "Kopier segment";
+"confidence" = "Sikkerheit per ord";
+"confidenceLow" = "Låg";
+"confidenceHigh" = "Høg";
+"confidenceHint" = "Hald på eit segment for å sjå prosent";
+"confidenceNumbers" = "Vis prosent";
+"confidenceHelp" = "Sikkerheit per ord blir vist med fargar frå raudt (låg) via gult til grønt (høg). Sjølv ord med høg verdi kan vere feil. Hald på eit segment for å sjå prosent, eller slå på «Vis prosent» i innstillingane. Kopiering, deling og eksport beheld den opphavlege teksten.";
 "timestamps" = "Tidsstempel";
 "speakers" = "Talarar";
 "speaker" = "Talar";

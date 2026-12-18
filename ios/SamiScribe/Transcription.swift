@@ -6,6 +6,7 @@ struct Segment: Decodable, Equatable {
     let speaker: Int
     let text: String
     let partial: Bool
+    let confidence: [Double?]?
 }
 
 enum Source {

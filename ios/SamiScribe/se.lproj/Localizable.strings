@@ -16,6 +16,13 @@
 "speakerReset" = "Hállit ožžot ođđa nummariid. Vállje «Čále ođđasit» jus háliidat buohtastahttit hálliid olles báddemis.";
 "stop" = "Bisset";
 "cancel" = "Šluhtte";
+"copySegment" = "Máŋge oasi";
+"confidence" = "Sáni sihkarvuohta";
+"confidenceLow" = "Vuollegis";
+"confidenceHigh" = "Alla";
+"confidenceHint" = "Deatte oasi guhká vai oainnát proseanttaid";
+"confidenceNumbers" = "Čájet proseanttaid";
+"confidenceHelp" = "Sáni sihkarvuohta čájehuvvo ivnniiguin, ruoksadin (vuollegis), fiskadin dahje ruonán (alla). Vaikko proseanta lea alla, sáhttá sátni leat boastut. Deatte oasi guhká vai oainnát proseanttaid dahje vállje «Čájet proseanttaid» heivehusain. Dat eai čuovo mielde go máŋget, juogát dahje vurket teavstta.";
 "timestamps" = "Áigemearkkat";
 "speakers" = "Hállit";
 "speaker" = "Hálli";

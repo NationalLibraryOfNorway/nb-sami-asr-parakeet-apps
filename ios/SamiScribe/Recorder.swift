@@ -59,7 +59,7 @@ final class Recorder {
             player.segments + segments.map { cue in
                 Segment(start: player.duration + cue.start, end: player.duration + cue.end,
                         speaker: cue.speaker > 0 ? lastSpeaker + cue.speaker : 0,
-                        text: cue.text, partial: cue.partial)
+                        text: cue.text, partial: cue.partial, confidence: cue.confidence)
             }
         }
     }
@@ -332,7 +332,35 @@ extension Recorder {
         try replay(url, continuing: true, testPauses: true)
         try await waitForResult()
         guard playback !== original, !recordingSaved, !transcriptSaved,
+              segments.starts(with: original.segments),
+              segments.dropFirst(original.segments.count).contains(where: { $0.confidence != nil }),
               playback?.segments == segments else { throw RecordingError.appendError }
+    }
+
+    private func checkConfidence() throws {
+        var search = TranscriptSearch()
+        let example = Segment(start: 0, end: 1, speaker: 0, text: "Čájet  sáni!\tja", partial: false,
+                              confidence: [0.83, nil, 0.975])
+        search.find("ČÁJET  SÁNI", in: [example])
+        let scored = search.line(example.text, at: 0, confidence: example.confidence, percentages: true)
+        let missing = search.line(example.text, at: 0, confidence: nil)
+        let mismatch = search.line(example.text, at: 0, confidence: [1, 0])
+        let edges = search.line("A B C D E F G", at: 1, confidence: [0, 0.003, 0.99, 0.996, 1, -1, 2],
+                                percentages: true)
+        let colored = search.line("A B C D E F G", at: 1, confidence: [0, 0.55, 0.7, 0.8, 0.85, 0.9, 1])
+        guard String(scored.characters) == "Čájet\u{202F}83%  sáni!\tja\u{202F}98%",
+              String(edges.characters) == "A\u{202F}0% B\u{202F}<1% C\u{202F}99% D\u{202F}>99% E\u{202F}>99% F G",
+              String(colored.characters) == "A B C D E F G",
+              colored.runs.compactMap({ $0.foregroundColor }) == TranscriptSearch.colors,
+              scored.runs.contains(where: { $0.backgroundColor != nil }),
+              String(missing.characters) == example.text, missing == mismatch else {
+            throw RecordingError.engineStopped
+        }
+        // Real fixture audio must include at least one displayable score.
+        guard segments.contains(where: { segment in
+            let line = search.line(segment.text, at: -1, confidence: segment.confidence)
+            return line.runs.contains(where: { $0.foregroundColor != nil })
+        }) else { throw RecordingError.engineStopped }
     }
 
     func runFixture(_ url: URL, arguments: [String]) async {
@@ -351,6 +379,7 @@ extension Recorder {
                 transcribe()
                 try await waitForResult()
             }
+            if arguments.contains("-testConfidence") { try checkConfidence() }
             for format in TranscriptFormat.allCases {
                 let path = URL.documentsDirectory.appending(path: "export." + format.rawValue)
                 try exportData(format, in: language).write(to: path, options: .atomic)
