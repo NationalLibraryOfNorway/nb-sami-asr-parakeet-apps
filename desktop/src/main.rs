@@ -873,7 +873,12 @@ fn main() -> Result<()> {
             &mut session,
             &AtomicBool::new(false),
             |ev| {
-                if let Update::Text(t) = ev {
+                if let Update::Text(mut t) = ev {
+                    // Word scores belong to the interactive view. Keep the
+                    // command-line transcript identical to older exports.
+                    for segment in &mut t.segments {
+                        segment.confidence.clear();
+                    }
                     text = Some(t)
                 }
             },
@@ -908,6 +913,7 @@ mod recording_tests {
                 start: 0.25,
                 end: 1.,
                 text: "Bures".into(),
+                confidence: vec![Some(0.75)],
                 speaker: 1,
                 partial: true,
             }],
@@ -916,6 +922,7 @@ mod recording_tests {
         assert_eq!(event["segments"][0]["start"], 4.75);
         assert_eq!(event["segments"][0]["end"], 5.5);
         assert_eq!(event["segments"][0]["partial"], true);
+        assert_eq!(event["segments"][0]["confidence"], json!([0.75]));
         assert_eq!(capture_event(Update::Paused(true), offset)["paused"], true);
         assert_eq!(
             capture_event(Update::Paused(false), offset)["paused"],

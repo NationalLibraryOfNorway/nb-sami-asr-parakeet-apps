@@ -21,6 +21,40 @@ pub struct Segment {
     pub speaker: u8,
     pub text: String,
     pub partial: bool,
+    /// One score per whitespace-separated display word. Callers may clear
+    /// this vector before serializing a user-facing transcript.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub confidence: Vec<Option<f32>>,
+}
+
+impl Segment {
+    fn push_word(&mut self, word: &Word) {
+        let attach = !self.text.is_empty() && word.w.starts_with([',', '.', '!', '?', ':', ';']);
+        if !self.text.is_empty() && !attach {
+            self.text.push(' ');
+        }
+        self.text.push_str(&word.w);
+
+        // A separate punctuation suffix shares the preceding display word's
+        // slot. Only map a score when a single model word identifies it.
+        let mut parts = word.w.split_whitespace();
+        if let Some(first) = parts.next() {
+            let lexical = first.chars().any(char::is_alphanumeric);
+            if !attach {
+                let score = word
+                    .conf
+                    .filter(|score| lexical && first == word.w && (0.0..=1.0).contains(score))
+                    .map(|score| score as f32);
+                self.confidence.push(score);
+            } else if lexical {
+                // Two lexical fragments joined without a space.
+                if let Some(last) = self.confidence.last_mut() {
+                    *last = None;
+                }
+            }
+        }
+        self.confidence.extend(parts.map(|_| None));
+    }
 }
 #[derive(Debug, Serialize)]
 pub struct Transcript {
@@ -32,11 +66,26 @@ struct Recognition {
     text: String,
     words: Vec<Word>,
 }
+impl Recognition {
+    fn into_words(self, start: f64, end: f64) -> Vec<Word> {
+        if self.words.is_empty() && !self.text.trim().is_empty() {
+            vec![Word {
+                w: self.text,
+                start,
+                end,
+                conf: None,
+            }]
+        } else {
+            self.words
+        }
+    }
+}
 #[derive(Deserialize, Debug)]
 struct Word {
     w: String,
     start: f64,
     end: f64,
+    conf: Option<f64>,
 }
 #[derive(Deserialize, Debug)]
 struct Turn {
@@ -93,21 +142,21 @@ impl Speakers {
                     && word.end - s.start <= 10.0
                     && !(s.end - s.start > 3.0 && s.text.ends_with(['.', '!', '?']))
                 {
-                    if !word.w.starts_with([',', '.', '!', '?', ':', ';']) {
-                        s.text.push(' ')
-                    }
-                    s.text.push_str(&word.w);
+                    s.push_word(word);
                     s.end = s.end.max(word.end);
                     continue;
                 }
             }
-            segments.push(Segment {
+            let mut segment = Segment {
                 start: word.start,
                 end: word.end,
-                text: word.w.clone(),
+                text: String::new(),
                 speaker,
                 partial,
-            });
+                confidence: Vec::new(),
+            };
+            segment.push_word(word);
+            segments.push(segment);
         }
         Transcript { segments }
     }
@@ -205,18 +254,11 @@ impl Session {
         {
             return Ok(());
         }
-        let mut recognition = self.engine.transcribe(&self.buffer[..n])?;
+        let recognition = self.engine.transcribe(&self.buffer[..n])?;
         let seconds = |n: usize| n as f64 / RATE as f64;
-        if recognition.words.is_empty() && !recognition.text.trim().is_empty() {
-            recognition.words.push(Word {
-                w: recognition.text,
-                start: seconds(self.committed),
-                end: seconds(cut),
-            });
-        }
         let offset = seconds(self.base);
         let boundary = seconds(self.committed);
-        for mut word in recognition.words {
+        for mut word in recognition.into_words(boundary, seconds(cut)) {
             word.w = word.w.trim().to_owned();
             let center = (word.start + word.end) * 0.5;
             if word.w.is_empty() || center < boundary || (cut < n && center >= seconds(cut)) {
@@ -282,11 +324,13 @@ mod tests {
             w: w.into(),
             start,
             end,
+            conf: Some(0.75),
         })
         .collect();
         let s = speakers.label(&words, 4, false, true).segments;
         assert_eq!(s.len(), 3);
         assert_eq!(s[0].text, "Buorre beaivi!");
+        assert_eq!(s[0].confidence, [Some(0.75), Some(0.75)]);
         assert_eq!(s[0].speaker, 1);
         assert_eq!(s[1].speaker, 2);
         assert!(!s[1].partial);
@@ -294,6 +338,108 @@ mod tests {
         assert!(s[2].partial);
         assert!(!speakers.label(&words, 0, true, true).segments[2].partial);
     }
+
+    #[test]
+    fn word_confidence_survives_partial_and_final_grouping() {
+        let response: Recognition = serde_json::from_str(
+            r#"{
+          "text":"Buorre beaivi! Giitu.",
+          "words":[
+            {"w":"Buorre","start":0.1,"end":0.4,"conf":0.875},
+            {"w":"beaivi","start":0.4,"end":0.8,"conf":0.125},
+            {"w":"!","start":0.8,"end":0.9,"conf":0.01},
+            {"w":"Giitu.","start":1.0,"end":1.5,"conf":0.75}
+          ]
+        }"#,
+        )
+        .unwrap();
+        let words = response.into_words(0., 1.5);
+        let speakers = Speakers::default();
+        let live = speakers.label(&words, 3, false, false).segments;
+        assert_eq!(live.len(), 2);
+        assert_eq!(live[0].text, "Buorre beaivi!");
+        assert_eq!(live[0].confidence, [Some(0.875), Some(0.125)]);
+        assert_eq!((live[0].start, live[0].end), (0.1, 0.9));
+        assert!(live[1].partial);
+        assert_eq!(live[1].confidence, [Some(0.75)]);
+
+        let mut final_text = speakers.label(&words, 3, true, false).segments;
+        assert_eq!(final_text.len(), 1);
+        let segment = &mut final_text[0];
+        assert_eq!(segment.text, "Buorre beaivi! Giitu.");
+        assert_eq!((segment.start, segment.end), (0.1, 1.5));
+        let json = serde_json::to_value(&*segment).unwrap();
+        assert_eq!(json["confidence"], serde_json::json!([0.875, 0.125, 0.75]));
+        segment.confidence.clear();
+        assert!(serde_json::to_value(segment)
+            .unwrap()
+            .get("confidence")
+            .is_none());
+    }
+
+    #[test]
+    fn invalid_or_missing_scores_are_null_and_real_zero_survives() {
+        let mut response: Recognition = serde_json::from_str(
+            r#"{
+          "text":"", "words":[
+            {"w":"a","start":0,"end":1},
+            {"w":"b","start":1,"end":2,"conf":null},
+            {"w":"c","start":2,"end":3,"conf":0},
+            {"w":"d","start":3,"end":4,"conf":1},
+            {"w":"e","start":4,"end":5,"conf":-0.1},
+            {"w":"f","start":5,"end":6,"conf":1.000000001}
+          ]
+        }"#,
+        )
+        .unwrap();
+        for conf in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            response.words.push(Word {
+                w: "x".into(),
+                start: 6.,
+                end: 7.,
+                conf: Some(conf),
+            });
+        }
+        let transcript = Speakers::default().label(&response.words, 0, true, false);
+        let json = serde_json::to_value(transcript).unwrap();
+        assert_eq!(
+            json["segments"][0]["confidence"],
+            serde_json::json!([null, null, 0.0, 1.0, null, null, null, null, null])
+        );
+    }
+
+    #[test]
+    fn fallback_text_keeps_its_timing_and_one_null_per_display_word() {
+        let text = "Čájet  mu\tboahtte\u{00a0}beaivvi!";
+        let response = Recognition {
+            text: text.into(),
+            words: vec![],
+        };
+        let words = response.into_words(1.0, 4.5);
+        let segments = Speakers::default().label(&words, 0, true, false).segments;
+        assert_eq!(segments.len(), 1);
+        let segment = &segments[0];
+        assert_eq!(segment.text, text);
+        assert_eq!((segment.start, segment.end), (1., 4.5));
+        assert_eq!(segment.confidence, [None; 4]);
+    }
+
+    #[test]
+    fn ambiguous_fragments_never_shift_a_later_score() {
+        let words: Vec<_> = ["!", "okta", ".guokte", "golbma njeallje", "vihtta"]
+            .into_iter()
+            .map(|w| Word {
+                w: w.into(),
+                start: 0.,
+                end: 1.,
+                conf: Some(0.25),
+            })
+            .collect();
+        let segments = Speakers::default().label(&words, 0, true, false).segments;
+        assert_eq!(segments[0].text, "! okta.guokte golbma njeallje vihtta");
+        assert_eq!(segments[0].confidence, [None, None, None, None, Some(0.25)]);
+    }
+
     #[test]
     fn finds_quiet_boundary() {
         let mut audio = vec![0.1; RATE * 9];

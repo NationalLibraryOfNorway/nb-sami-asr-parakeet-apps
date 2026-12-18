@@ -181,6 +181,7 @@ function resetEmpty(){
   label("emptyinfo",live?"emptyMic":file?"emptySelected":"emptyFile");
 }
 function render(follow=false){
+  hideScore();
   const area=$("text");
   const bottom=area.scrollHeight-area.scrollTop-area.clientHeight<60;
   const showTimes=$("timestamps").checked, showSpeakers=$("speakers").checked;
@@ -207,7 +208,7 @@ function render(follow=false){
     if(meta.childElementCount) row.append(meta);
     const line=document.createElement("p");
     line.lang="se";
-    line.textContent=s.text;
+    if($("findBar").hidden)drawWords(line,s);
     total+=s.text.trim().split(/\s+/).filter(Boolean).length;
     row.append(line);
     fragment.append(row);
@@ -425,6 +426,10 @@ $("live").onclick=()=>{chooseMode(true);send("devices")};
 $("import").onclick=()=>chooseMode(false);
 $("choose").onclick=()=>send("choose");
 $("timestamps").onchange=()=>render();
+$("confidence").onchange=()=>{
+  refreshConfidence();
+  if(prefs)send("applySettings",{prefs:{...prefs,confidence:$("confidence").checked},language});
+};
 $("speakers").onchange=()=>{
   if(!segments.length||!usedSpeakers) diarize=$("speakers").checked;
   render();controls();

@@ -11,6 +11,7 @@
   <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-7-7v7h7M9 14v2m3-4v6m3-4v2"/></symbol>
   <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="scores" viewBox="0 0 24 24"><path d="M4 19v-5m5 5v-9m5 9V6m5 13V3" stroke-width="2.4"/></symbol>
   <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-15a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 4 5"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
   <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
@@ -91,6 +92,14 @@
     <section class="options">
       <label><svg><use href="#time"/></svg><span><span data-i18n="timestamps"></span><small data-i18n="timeHint"></small></span><input id="timestamps" type="checkbox" role="switch" checked></label>
       <label><svg><use href="#users"/></svg><span><span data-i18n="speakers"></span><small id="speakerhint"></small></span><input id="speakers" type="checkbox" role="switch"></label>
+      <label data-title="confidenceHelp">
+        <svg aria-hidden="true"><use href="#scores"/></svg>
+        <span><span data-i18n="confidence"></span>
+          <small id="scoreHint" data-i18n="confidenceHint"></small>
+          <small id="scoreLegend" hidden><span data-i18n="confidenceLow"></span><span id="scoreScale" aria-hidden="true"></span><span data-i18n="confidenceHigh"></span></small>
+        </span>
+        <input id="confidence" type="checkbox" role="switch" data-aria="confidence">
+      </label>
     </section>
   </aside>
   <section class="paper">
@@ -139,6 +148,7 @@
 <dialog id="guide"><h2 id="guideTitle"></h2><div id="guideBody"></div>
   <form method="dialog"><button type="button" id="guideLink" hidden></button><button class="primary" data-i18n="done"></button></form>
 </dialog>
+<div id="scoreTip" role="tooltip" hidden><span data-i18n="confidence"></span> <b></b> <span class="raw"></span></div>
 <div id="toast" role="status" hidden></div>
 <div id="drag" hidden data-i18n="dropFile"></div>
 <script>const catalog = /*CATALOG*/;</script>

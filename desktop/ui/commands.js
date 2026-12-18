@@ -35,6 +35,10 @@ function preferences(message){
   if(!old||old.timestamps!==prefs.timestamps){
     if(!segments.length&&!busy)$("timestamps").checked=prefs.timestamps;
   }
+  if($("confidence").checked!==!!prefs.confidence){
+    $("confidence").checked=!!prefs.confidence;
+    refreshConfidence();
+  }
   $("credits").querySelector("h2").textContent=t("about")+" · "+version;
   $("query").placeholder=t("find");
   controls();
@@ -149,35 +153,118 @@ function closeFind(){
   search(false);
   $("findBar").hidden=true;
 }
+// Use the seven cubic bands from whisper.cpp's CLI (examples/cli/cli.cpp).
+// Darker ink keeps the words legible on white and on the active segment.
+const scoreColors=["#b42332","#b63a14","#a84706","#945900","#806400","#58730e","#08734b"];
+const scoreBand=p=>Math.min(6,Math.floor(7*p*p*p));
+for(const color of scoreColors){
+  const swatch=document.createElement("i");
+  swatch.style.backgroundColor=color;
+  $("scoreScale").append(swatch);
+}
+function refreshConfidence(){
+  $("scoreHint").hidden=$("confidence").checked;
+  $("scoreLegend").hidden=!$("confidence").checked;
+  search(false);
+}
+const scoreTip=$("scoreTip");
+function hideScore(){scoreTip.hidden=true}
+$("text").addEventListener("pointerover",e=>{
+  const word=e.target.closest(".scored");
+  if(!word||e.buttons||e.pointerType==="touch")return;
+  scoreTip.querySelector("b").textContent=word.dataset.confidence;
+  scoreTip.querySelector(".raw").textContent="("+word.dataset.score+")";
+  scoreTip.hidden=false;
+  // Anchor to the hovered line even for a compound that wraps mid-word.
+  const rect=Array.from(word.getClientRects()).find(r=>r.top<=e.clientY&&r.bottom>=e.clientY)
+    ||word.getBoundingClientRect();
+  const x=(rect.left+rect.right-scoreTip.offsetWidth)/2;
+  const above=rect.top-scoreTip.offsetHeight-7, below=rect.bottom+7;
+  const lastLine=word.parentElement.getBoundingClientRect().bottom-rect.bottom<10;
+  const fitsBelow=below+scoreTip.offsetHeight<=innerHeight-6;
+  scoreTip.style.left=Math.max(6,Math.min(x,innerWidth-scoreTip.offsetWidth-6))+"px";
+  scoreTip.style.top=(above<6||(lastLine&&fitsBelow)?below:above)+"px";
+});
+for(const event of ["pointerout","pointerdown","scroll"])$("text").addEventListener(event,hideScore);
+window.addEventListener("blur",hideScore);
+window.addEventListener("resize",hideScore);
+document.addEventListener("keydown",hideScore);
+// Scores saturate on clear speech. Rounding should never suggest certainty.
+function scoreLabel(score){
+  const n=Math.round(score*100);
+  if(n===100)return ">99%";
+  if(n===0&&score>0)return "<1%";
+  return n+"%";
+}
+// Render the original text only. The numeric tooltip lives outside the
+// transcript so selection, text search and exports operate on speech alone.
+function drawWords(line,segment,expr=null){
+  const text=expr?segment.text.normalize("NFC"):segment.text;
+  const scores=$("confidence").checked&&segment.confidence;
+  const words=Array.isArray(scores)?Array.from(text.matchAll(/\S+/gu)):[];
+  const scored=words.length>0&&words.length===scores.length;
+  if(!expr&&!scored){line.textContent=text;return}
+
+  // One search result may span several word wrappers. Keep all its marks
+  // together for counting, highlighting and navigating matches.
+  const fragment=document.createDocumentFragment();
+  const matches=expr?text.matchAll(expr):null;
+  let found=matches?.next().value, offset=0, marks;
+  function append(parent,limit){
+    while(offset<limit){
+      if(!found||found.index>=limit){
+        parent.append(text.slice(offset,limit));
+        offset=limit;
+        return;
+      }
+      if(offset<=found.index){
+        if(offset<found.index)parent.append(text.slice(offset,found.index));
+        offset=found.index;
+        marks=[];
+        hits.push(marks);
+      }
+      const mark=document.createElement("mark");
+      const end=found.index+found[0].length;
+      mark.textContent=text.slice(offset,Math.min(end,limit));
+      parent.append(mark);
+      marks.push(mark);
+      offset=Math.min(end,limit);
+      if(offset===end)found=matches.next().value;
+    }
+  }
+  if(scored)words.forEach((word,index)=>{
+    const score=scores[index];
+    if(!Number.isFinite(score)||score<0||score>1)return;
+    append(fragment,word.index);
+    const span=document.createElement("span");
+    span.className="scored";
+    span.title=""; // Suppress the segment play hint while inspecting this word.
+    span.dataset.confidence=scoreLabel(score);
+    span.style.color=scoreColors[scoreBand(score)];
+    span.dataset.score=String(+score.toPrecision(8));
+    span.setAttribute("aria-description",t("confidence")+" "+span.dataset.confidence);
+    append(span,word.index+word[0].length);
+    fragment.append(span);
+  });
+  append(fragment,text.length);
+  line.replaceChildren(fragment);
+}
 function search(scroll=true){
+  hideScore();
   const query=$("query").value.normalize("NFC");
   const previous=match;
   hits=[];
   const expr=query?new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"giu"):null;
-  $("text").querySelectorAll("p").forEach((line,i)=>{
-    const text=segments[i]?.text??line.textContent;
-    if(!expr){line.textContent=text;return}
-    const normalized=text.normalize("NFC"), fragment=document.createDocumentFragment();
-    let start=0;
-    for(const result of normalized.matchAll(expr)){
-      const mark=document.createElement("mark");
-      mark.textContent=result[0];
-      fragment.append(normalized.slice(start,result.index),mark);
-      hits.push(mark);
-      start=result.index+result[0].length;
-    }
-    fragment.append(normalized.slice(start));
-    line.replaceChildren(fragment);
-  });
+  $("text").querySelectorAll("p").forEach((line,i)=>drawWords(line,segments[i],expr));
   match=-1;
   selectMatch(scroll?0:Math.min(Math.max(0,previous),hits.length-1),scroll);
 }
 function selectMatch(i,scroll=true){
-  hits[match]?.classList.remove("chosen");
+  hits[match]?.forEach(mark=>mark.classList.remove("chosen"));
   match=hits.length?(i+hits.length)%hits.length:-1;
   if(match>=0){
-    hits[match].classList.add("chosen");
-    if(scroll)hits[match].scrollIntoView({block:"center"});
+    hits[match].forEach(mark=>mark.classList.add("chosen"));
+    if(scroll)hits[match][0].scrollIntoView({block:"center"});
   }
   $("matches").textContent=!$("query").value?"":hits.length?(match+1)+" / "+hits.length:t("noMatch");
   $("prevMatch").disabled=$("nextMatch").disabled=!hits.length;
@@ -246,6 +333,7 @@ function tree(){
   result.push(group("viewMenu",[
     item("time",t("showTime"),"CmdOrCtrl+T",true,$("timestamps").checked),
     item("labels",t("showLabels"),"CmdOrCtrl+Shift+D",!busy&&has&&usedSpeakers,has&&usedSpeakers&&$("speakers").checked),
+    item("showConfidence",t("showConfidence"),null,true,$("confidence").checked),
     item("follow",t("follow"),null,true,follow),separator,
     item("zoomIn",t("zoomIn"),"CmdOrCtrl+Equal",zoom<2),
     item("zoomOut",t("zoomOut"),"CmdOrCtrl+Minus",zoom>.7),
@@ -387,6 +475,7 @@ function command(id){
     case "nextMatch":case "prevMatch":selectMatch(match+(id==="nextMatch"?1:-1));break;
     case "time":$("timestamps").click();break;
     case "labels":$("speakers").click();break;
+    case "showConfidence":$("confidence").click();break;
     case "follow":follow=!follow;current=-1;render();break;
     case "analyze":
       diarize=!diarize;
@@ -419,7 +508,7 @@ function command(id){
       send("seek",{seconds:Math.max(0,Math.min(playback?.duration??Infinity,seconds))});
       break;
     }
-    case "help":guide(t("help"),["guide1","guide2","guide3"].map(k=>t(k)));break;
+    case "help":guide(t("help"),["guide1","guide2","confidenceHelp","guide3"].map(k=>t(k)));break;
     case "shortcuts":shortcuts();break;
     case "supported":guide(t("supported"),["WAV · MP3 · M4A · FLAC · AAC · Ogg · AIFF · CAF · MP4 · MKV",t("formatInfo")]);break;
     case "accuracy":guide(t("accuracy"),[t("modelsInfo")],"accuracy",t("results"));break;

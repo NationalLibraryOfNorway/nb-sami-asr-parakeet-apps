@@ -14,6 +14,8 @@ const char* ss_error(void);
 
 // Input is normalized mono PCM sampled at 16 kHz. Word timestamps in seconds
 // are relative to the beginning of this buffer. Each call is independent.
+// Each words[] entry has w, start, end and conf. conf is the minimum rescaled
+// token max_prob in [0,1], or null if token metadata is missing or invalid.
 const char* ss_transcribe(void* ctx, const float* pcm, int n);
 
 // Start a fresh speaker cache per recording. Live mode uses 1.04s input latency.

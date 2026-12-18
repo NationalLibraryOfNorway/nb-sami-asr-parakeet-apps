@@ -28,9 +28,9 @@ h1{font-size:21px;letter-spacing:-.7px;font-weight:680}
 .privacy svg{width:15px}
 header #about svg{width:21px;height:21px}
 main{width:100%;margin:0 auto;flex:1;min-height:0;display:grid;grid-template-columns:clamp(310px,33vw,395px) 1fr;padding:var(--pad);gap:clamp(16px,2vw,28px)}
-aside{display:flex;flex-direction:column;gap:18px;overflow:auto;scrollbar-width:thin;padding:1px 2px 3px 1px}
+aside{display:flex;flex-direction:column;gap:14px;overflow:auto;scrollbar-width:thin;padding:1px 2px 3px 1px}
 section,dialog{background:white;border:1px solid var(--edge);border-radius:18px;box-shadow:0 2px 4px #16302c06,0 1px 1px #16302c03}
-.source{padding:19px;display:flex;flex-direction:column;gap:16px}
+.source{padding:18px 19px;display:flex;flex-direction:column;gap:14px}
 nav{display:flex;gap:3px;padding:4px;background:var(--dim);border-radius:12px}
 nav button{flex:1;color:#58696c;padding:9px 4px}
 nav button[aria-pressed=true],nav button[aria-pressed=true]:hover:not(:disabled){color:var(--teal);background:white;box-shadow:0 1px 5px #1128231a;font-weight:620}
@@ -67,7 +67,7 @@ nav button[aria-pressed=true],nav button[aria-pressed=true]:hover:not(:disabled)
 #formats{font-size:12px;font-weight:400;margin-top:10px}
 progress{accent-color:var(--teal);width:80%;margin:6px 0}
 .options{padding:0 20px}
-.options label{display:flex;align-items:center;gap:13px;cursor:pointer;padding:17px 0;font-weight:550;font-size:14px}
+.options label{display:flex;align-items:center;gap:13px;cursor:pointer;padding:9px 0;font-weight:550;font-size:14px}
 .options label+label{border-top:1px solid #eaeeec}
 .options label svg{color:#426661;width:21px;height:21px}
 .options small{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:5px}
@@ -98,6 +98,16 @@ p{font-size:14px;line-height:1.55;color:var(--muted)}
 #text{padding:27px 30px;flex:1;overflow:auto;user-select:text;-webkit-user-select:text;overscroll-behavior:contain}
 #text p{font-size:17px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere}
 #text>div+div{margin-top:21px}
+/* Use normal inline text for colored words. Never put the score into the selection. */
+#text .scored:hover{text-decoration:underline;text-underline-offset:3px}
+#scoreLegend{display:flex;align-items:center;gap:7px}
+#scoreScale{display:flex;gap:2px;border-radius:4px;overflow:hidden}
+#scoreScale i{width:11px;height:7px}
+#scoreTip{position:fixed;z-index:10;max-width:95vw;pointer-events:none;user-select:none;-webkit-user-select:none;
+  display:flex;align-items:baseline;gap:9px;padding:8px 12px;border-radius:8px;box-shadow:0 3px 12px #11282322;
+  background:var(--ink);color:#fff;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}
+#scoreTip b{font-size:14px}
+#scoreTip .raw{color:#c3d7d4}
 #text .partial p{color:#65837f}
 #text .meta{display:flex;align-items:center;gap:11px;font-size:12px;margin-bottom:5px}
 time{font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -117,7 +127,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;user-select:text;-
 #drag{position:fixed;inset:10px;background:#ecfaf6ee;border:3px dashed var(--teal);display:grid;place-items:center;font-size:24px;color:var(--teal);border-radius:16px}
 @media(max-height:730px){
   header{height:60px}main{padding-block:15px}.source{padding:14px;gap:12px}.scene{height:26vh}.clock{margin-top:13px;font-size:32px}
-  .options label{padding:13px 0}aside{gap:12px}#choose{height:calc(26vh + 56px)}.toolbar{height:64px}
+  .options label{padding:7px 0}aside{gap:12px}#choose{height:calc(26vh + 56px)}.toolbar{height:64px}
 }
 header .locale{height:36px;width:185px;flex-shrink:0;color:var(--teal)}
 .locale select{font-size:13px;font-weight:550;padding:0 29px 0 35px}
@@ -141,7 +151,7 @@ header .locale{height:36px;width:185px;flex-shrink:0;color:var(--teal)}
 @media(max-height:650px){
   .source{padding:11px;gap:9px}
   .options{padding-inline:13px}
-  .options label{padding:9px 0;gap:8px}
+  .options label{padding:5px 0;gap:8px}
   aside{gap:9px}
 }
 #choose.selected{border-style:solid;border-color:#cfe0da;gap:6px}

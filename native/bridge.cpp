@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <memory>
 #include <sstream>
@@ -51,6 +52,31 @@ std::ostringstream json_stream() {
     out.imbue(std::locale::classic());
     out << std::fixed << std::setprecision(4);
     return out;
+}
+
+// In the pinned Parakeet TDT decoder, word.conf is the minimum rescaled
+// max_prob over emitted tokens. The default-constructed score is zero even
+// when no tokens are known. Check provenance and keep genuine zero scores.
+void confidence(std::ostream& out, const pk::Transcription& transcript, const pk::Word& word) {
+    const auto valid = [](float score) {
+        return std::isfinite(score) && score >= 0.0f && score <= 1.0f;
+    };
+    const auto& tokens = transcript.tokens;
+    if (!valid(word.conf) || word.tok_first < 0 || word.tok_last < word.tok_first ||
+        static_cast<size_t>(word.tok_last) >= tokens.size() ||
+        // std::min in group_words can silently skip a NaN.
+        !std::all_of(tokens.begin() + word.tok_first, tokens.begin() + word.tok_last + 1,
+                     [&](const auto& token) { return valid(token.conf); })) {
+        out << "null";
+        return;
+    }
+    // Keep the original timestamp formatting and round-trip the float score.
+    const auto precision = out.precision();
+    const auto flags = out.flags();
+    out << std::defaultfloat << std::setprecision(std::numeric_limits<float>::max_digits10)
+        << word.conf;
+    out.flags(flags);
+    out.precision(precision);
 }
 
 void segments(std::ostream& out, const std::vector<pk::StreamingSpeakerSegment>& items) {
@@ -110,8 +136,9 @@ const char* ss_transcribe(void* ctx, const float* pcm, int n) {
             text.clear();
             pk::append_json_string(text, word.text);
             out << "{\"w\":" << text << ",\"start\":" << word.start
-                << ",\"end\":" << word.end
-                << ",\"conf\":" << (std::isfinite(word.conf) ? word.conf : 0) << '}';
+                << ",\"end\":" << word.end << ",\"conf\":";
+            confidence(out, transcript, word);
+            out << '}';
         }
         out << "]}";
         e.result = out.str();

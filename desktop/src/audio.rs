@@ -355,6 +355,14 @@ mod tests {
                 &AtomicBool::new(false),
                 |ev| match ev {
                     Update::Text(t) => {
+                        for s in &t.segments {
+                            assert_eq!(s.confidence.len(), s.text.split_whitespace().count());
+                            assert!(s
+                                .confidence
+                                .iter()
+                                .flatten()
+                                .all(|c| (0.0..=1.0).contains(c)));
+                        }
                         provisional |= t.segments.iter().any(|s| s.partial);
                         result = Some(t);
                     }
@@ -364,6 +372,9 @@ mod tests {
             )?;
             let segments = result.unwrap().segments;
             assert!(!segments.is_empty());
+            assert!(segments
+                .iter()
+                .any(|s| s.confidence.iter().any(Option::is_some)));
             if live {
                 assert!(provisional)
             }

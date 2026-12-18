@@ -498,6 +498,150 @@ async function recordingControls(browser){
   console.log("Passed live pause, resume, append, export, rollback and replacement");
 }
 
+async function wordConfidence(browser){
+  const page=await browser.newPage({viewport:{width:1110,height:740}});
+  const errors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  page.setDefaultTimeout(4000);
+  await page.evaluate(()=>{
+    window.sent=[];
+    window.ipc={postMessage:s=>window.sent.push(JSON.parse(s))};
+  });
+  await page.setContent(html);
+  const event=data=>page.evaluate(m=>window.receive(m),data);
+  const command=id=>event({event:"command",id});
+  const last=()=>page.evaluate(()=>sent.filter(x=>x.cmd!=="menus").at(-1));
+  const click=sel=>page.locator(sel).click();
+  const scores=()=>page.locator("#text .scored").evaluateAll(nodes=>nodes.map(el=>
+    [el.textContent,el.dataset.confidence,getComputedStyle(el).color]));
+  const prefs={speed:1,device:"",format:"txt",skip:5,speakers:true,follow:true,remember:false,timestamps:true};
+  const prefEvent={event:"preferences",language:"en",prefs,platform:"macos",recent:[],version:"0.4.0"};
+  await event(prefEvent);
+  assert.equal(await page.isChecked("#confidence"),false);
+  await click("#start");
+  await event({event:"listening",offset:0});
+  const original={start:.24,end:3.26,text:"Buorre beaivi, Sápmi!",speaker:1,confidence:[0,.718,1]};
+  const unscored={start:3.8,end:4.7,text:"Ollu giitu.",speaker:1};
+  await event({event:"text",segments:[{...original,partial:true}]});
+  assert.deepEqual(await scores(),[]);
+  const height=await page.locator("#text p").first().evaluate(el=>el.offsetHeight);
+  await click("#confidence");
+  assert.deepEqual(await last(),{cmd:"applySettings",prefs:{...prefs,confidence:true},language:"en"});
+  const enabled={...prefEvent,prefs:{...prefs,confidence:true}};
+  await event(enabled);
+  assert.deepEqual(await scores(),[["Buorre","0%","rgb(180, 35, 50)"],["beaivi,","72%","rgb(168, 71, 6)"],["Sápmi!",">99%","rgb(8, 115, 75)"]]);
+  assert.deepEqual(await page.evaluate(()=>[0,.55,.72,.8,.86,.92,.99,1].map(scoreBand)),[0,1,2,3,4,5,6,6]);
+  assert.equal(await page.locator("#text p").first().evaluate(el=>el.offsetHeight),height);
+  assert.equal(await page.isVisible("#scoreLegend"),true);
+  assert.equal(await page.isVisible("#scoreTip"),false);
+  assert.equal(await page.locator("#text p").innerText(),original.text);
+  await page.locator("#text .scored").nth(1).hover();
+  assert.equal(await page.isVisible("#scoreTip"),true);
+  assert.equal(await page.textContent("#scoreTip b"),"72%");
+  assert.equal(await page.textContent("#scoreTip .raw"),"(0.718)");
+  await page.locator("#timer").hover();
+  assert.equal(await page.isVisible("#scoreTip"),false);
+  assert.deepEqual(await page.evaluate(()=>[0,.001,.005,.5,.994,.995,1].map(scoreLabel)),
+    ["0%","<1%","1%","50%","99%",">99%",">99%"]);
+  const final={...original,confidence:[.99,null,.86]};
+  const invalid={...unscored,confidence:[.728]};
+  await event({event:"text",segments:[final,unscored,invalid]});
+  await click("#start");
+  await event({event:"done",source:1});
+  await event({event:"playback",playing:true,source:1,position:.5,duration:5});
+  assert.deepEqual(await scores(),[["Buorre","99%","rgb(8, 115, 75)"],["Sápmi!","86%","rgb(128, 100, 0)"]]);
+  assert.equal(await page.locator("#text .current p").textContent(),original.text);
+  await command("find");
+  await page.fill("#query","re beaivi, Sá");
+  assert.equal(await page.textContent("#matches"),"1 / 1");
+  assert.equal((await page.locator("mark.chosen").allTextContents()).join(""),"re beaivi, Sá");
+  await command("showConfidence");
+  assert.deepEqual(await scores(),[]);
+  assert.equal(await page.textContent("#matches"),"1 / 1");
+  await command("showConfidence");
+  await page.fill("#query","99%");
+  assert.equal(await page.textContent("#matches"),"No matches");
+  await click("#dismissSearch");
+  assert.equal((await scores()).length,2);
+  await click("#text .scored >> nth=1");
+  assert.deepEqual(await last(),{cmd:"play",from:original.start});
+  // A selected phrase, Copy All and every user-facing file must be score-free.
+  const selected=await page.evaluate(()=>{
+    const r=document.createRange(),selection=window.getSelection();
+    r.selectNodeContents(document.querySelector("#text p"));
+    selection.removeAllRanges();selection.addRange(r);
+    return selection.toString();
+  });
+  assert.equal(selected,original.text);
+  await command("copy");
+  assert.deepEqual(await last(),{cmd:"copy",text:original.text});
+  await page.evaluate(()=>window.getSelection().removeAllRanges());
+  await click("#copyText");
+  assert.ok((await last()).text.includes(original.text)&&!(await last()).text.includes("%"));
+  for(const format of ["txt","srt","vtt","json"]){
+    await command("export-"+format);
+    const out=await last();
+    assert.equal(out.format,format);
+    assert.ok(out.text.includes(original.text)&&!out.text.includes("%")&&!out.text.includes("confidence"));
+    await event({event:"saveResult",status:"saved"});
+  }
+  await command("continueRecording");
+  await event({event:"listening",offset:5});
+  const more={...original,start:5.25,end:6.25,text:"Giitu.",confidence:[.71]};
+  await event({event:"text",segments:[more]});
+  await click("#start");
+  await event({event:"done",source:2});
+  assert.deepEqual((await scores()).map(a=>a[1]),["99%","86%","71%"]);
+  await event(prefEvent);
+  assert.deepEqual(await scores(),[]);
+  await event(enabled);
+  assert.equal((await scores()).length,3);
+  assert.equal(await page.evaluate(()=>sent.filter(x=>x.cmd==="start").length),2);
+  // Validate a real file transcript when a two-speaker engine fixture is supplied.
+  if(process.env.SAMI_SCORES_JSON){
+    const fixture=JSON.parse(fs.readFileSync(process.env.SAMI_SCORES_JSON,"utf8")).segments;
+    await event({event:"file",source:3,name:"Northern Sámi.wav",size:787240});
+    await click("#start");
+    await event({event:"text",segments:fixture});
+    await event({event:"done"});
+    await event({event:"playback",source:3,playing:false,position:0,duration:24.6});
+    assert.deepEqual((await scores()).map(a=>a[1]),fixture.flatMap(s=>s.confidence.map(c=>c>=.995?">99%":c>0&&c<.005?"<1%":Math.round(c*100)+"%")));
+    if(process.env.SAMI_LIVE_SCORES_JSON){
+      const live=JSON.parse(fs.readFileSync(process.env.SAMI_LIVE_SCORES_JSON,"utf8")).segments;
+      await page.evaluate(()=>resetSession());
+      await click("#start");
+      await event({event:"listening",offset:0});
+      await event({event:"text",segments:live});
+      await click("#start");
+      await event({event:"done",source:4});
+      await event({event:"playback",source:4,playing:false,position:0,duration:24.6});
+      const values=live.flatMap(s=>s.confidence);
+      const weakest=page.locator("#text .scored").nth(values.indexOf(Math.min(...values)));
+      assert.equal((await scores()).length,values.length);
+      await page.locator("#toast").waitFor({state:"hidden",timeout:5000});
+      await weakest.hover();
+      assert.equal(await page.isVisible("#scoreTip"),true);
+      assert.ok(await page.locator("#scoreTip").evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;
+      }));
+      if(process.env.SAMI_SCREENSHOTS)
+        await page.screenshot({path:path.join(process.env.SAMI_SCREENSHOTS,"desktop-confidence.png"),animations:"disabled"});
+    }
+  }
+  for(const lang of ["se","nb","nn","en"]){
+    await page.selectOption("#language",lang);
+    await page.setViewportSize({width:815,height:590});
+    assert.ok(await page.locator("#confidence").evaluate(el=>{
+      const a=el.getBoundingClientRect(),b=el.closest("aside").getBoundingClientRect();
+      return a.right<=b.right && a.bottom<=b.bottom && a.top>=b.top;
+    }),lang+" confidence switch must be visible");
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log("Passed word confidence, interim revisions, search, copy, export and continuation");
+}
+
 async function preferencesWindow(browser){
   const page=await browser.newPage({viewport:{width:530,height:435}});
   await page.evaluate(()=>{
@@ -511,6 +655,11 @@ async function preferencesWindow(browser){
       await page.click('[data-tab="'+tab+'"]');
       const width=await page.evaluate(()=>document.body.scrollWidth);
       assert.ok(width<=530);
+      if(tab==="transcription"){
+        await page.locator("#confidence").check();
+        assert.equal(await page.evaluate(()=>sent.at(-1).prefs.confidence),true);
+        assert.ok(await page.locator("#done").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+      }
       if(process.env.SAMI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.SAMI_SCREENSHOTS,"prefs-"+language+"-"+tab+".png")});
     }
     await page.selectOption("#format","vtt");
@@ -524,6 +673,7 @@ async function preferencesWindow(browser){
 (async()=>{
   const browser=await chromium.launch();
   try{
+    await wordConfidence(browser);
     await recordingControls(browser);
     await check(browser,1110,740);
     await check(browser,815,590);

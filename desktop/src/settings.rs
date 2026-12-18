@@ -15,6 +15,7 @@ pub struct Preferences {
     pub device: String,
     pub timestamps: bool,
     pub speakers: bool,
+    pub confidence: bool,
     pub follow: bool,
     pub speed: f64,
     pub skip: u32,
@@ -28,6 +29,7 @@ impl Default for Preferences {
             device: String::new(),
             timestamps: true,
             speakers: false,
+            confidence: false,
             follow: true,
             speed: 1.,
             skip: 5,
@@ -160,6 +162,19 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn word_confidence_is_opt_in_and_persists() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"prefs":{"timestamps":false}}"#)?;
+        let mut settings = Settings::read(&path);
+        assert!(!settings.prefs.confidence && !settings.prefs.timestamps);
+        settings.prefs.confidence = true;
+        settings.write(&path)?;
+        assert!(Settings::read(&path).prefs.confidence);
+        Ok(())
+    }
+
     #[test]
     fn history_is_optional_bounded_and_clearable() -> Result<()> {
         let mut s = Settings::default();

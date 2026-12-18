@@ -23,7 +23,10 @@ int main(int argc, char** argv) {
     const char* words = ss_transcribe(ctx.get(), pcm, std::min(n, 16000 * 10));
     if (!words) return fail();
     std::cout << words << '\n';
-    if (std::string(words).find("\"start\":") == std::string::npos) return 1;
+    const std::string result(words);
+    if (result.find("\"start\":") == std::string::npos ||
+        result.find("\"conf\":") == std::string::npos ||
+        result.find("\"conf\":null") != std::string::npos) return 1;
     for (int live : {0, 1}) {
         if (ss_reset_diar(ctx.get(), live)) return fail();
         std::string turns;

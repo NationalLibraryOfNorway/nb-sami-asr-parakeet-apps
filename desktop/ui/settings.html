@@ -15,6 +15,7 @@ nav button{flex:1;background:transparent;border:0;padding:8px 3px;font-size:13px
 button[aria-pressed=true]{background:white;color:#086760;box-shadow:0 1px 5px #1128231a}
 section{margin:18px 0;background:white;border:1px solid #dce4e1;border-radius:14px;padding:0 18px}
 label,.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;padding:9px 0}
+#transcription label,#transcription .row{min-height:48px}
 section>*+*{border-top:1px solid #e8edea}
 select{max-width:51%;text-overflow:ellipsis}
 input{cursor:pointer;width:18px;height:18px;flex-shrink:0}
@@ -37,6 +38,7 @@ footer{display:flex;align-items:center;justify-content:flex-end;gap:14px}
 <label><span data-t="input"></span><select id="device"></select></label>
 <label><span data-t="defaultTime"></span><input id="timestamps" type="checkbox"></label>
 <label><span data-t="defaultSpeakers"></span><input id="speakers" type="checkbox"></label>
+<label><span data-t="confidence"></span><input id="confidence" type="checkbox"></label>
 <p class="row" data-t="defaultHint"></p>
 </section>
 <section id="playback" hidden>
@@ -50,7 +52,7 @@ footer{display:flex;align-items:center;justify-content:flex-end;gap:14px}
 const catalog=/*CATALOG*/;
 const $=id=>document.getElementById(id);
 const send=(cmd,extra={})=>window.ipc.postMessage(JSON.stringify({cmd,...extra}));
-const fields=["format","remember","device","timestamps","speakers","follow","speed","skip"];
+const fields=["format","remember","device","timestamps","speakers","confidence","follow","speed","skip"];
 let lang="en";
 for(const speed of [0.5,0.75,1,1.25,1.5,2]) $("speed").add(new Option(speed+"×",speed));
 for(const seconds of [5,10,15,30]) $("skip").add(new Option(seconds+" s",seconds));
