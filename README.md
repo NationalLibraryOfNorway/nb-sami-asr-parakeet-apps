@@ -9,7 +9,7 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
-The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export for live recordings.
+The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording or add to it after stopping.
 
 ## Download and install
 
@@ -49,6 +49,18 @@ Ubuntu 24.04 users who prefer an entry in the applications menu can install the 
 
 These features are in the [desktop](#build-the-desktop-app), [Android](android/README.md) and [iPhone](ios/README.md) source builds. The downloads above are for 0.3.1.
 
+### Pause or add to a recording
+
+- **Pause** freezes the recording timer. **Resume** keeps the same transcript and speaker analysis. Time spent paused adds no silence to the WAV or gaps to subtitle timestamps. **Stop** works while paused, too.
+- After **Stop**, choose **Start recording → Continue Recording** on desktop or **Record → Continue recording** on [Android](assets/screenshots/android-continue.png) or [iPhone](assets/screenshots/iphone-continue.png). On desktop you can also use **Transcription → Continue Recording**.
+- New audio starts at the end of the recording, wherever you left the playback slider. You can listen to the combined recording and export one WAV and one transcript. Export again to keep additions made after your last save.
+
+| Paused on desktop | After Stop on desktop |
+|:---:|:---:|
+| [![Resume and Stop controls](assets/screenshots/desktop-paused.png)](assets/screenshots/desktop-paused.png) | [![Continue Recording alongside the options to start over](assets/screenshots/desktop-continue.png)](assets/screenshots/desktop-continue.png) |
+
+You can continue a live recording while it remains open in the app. Imported files cannot be extended. After **Stop**, speaker analysis starts fresh and uses new numbers for the added take. To match speakers across takes, enable speaker analysis and choose **Transcribe Again** for the combined recording.
+
 ### Keep the microphone audio
 
 Press **Stop** and wait for the recording to finish. On desktop choose **Export → Recording (.wav)** or **File → Export Recording…**. On [Android](assets/screenshots/android-wav-nn.png) or [iPhone](assets/screenshots/iphone-wav.png), use the download icon or the **⋮ / …** menu and choose **Save recording**. You can save the audio even if no words were recognized. Changing playback speed leaves the saved recording at its original speed.
@@ -67,6 +79,7 @@ The recording and the transcript are separate files. If you start over with unsa
 |---|---|---|
 | New transcription / Open audio | ⌘N / ⌘O | Ctrl+N / Ctrl+O |
 | Start or stop the microphone | ⌘R | Ctrl+R |
+| Pause or resume recording | ⇧⌘P | Ctrl+Shift+P |
 | Transcribe the selected file / Cancel | ⌘Return / Esc | Ctrl+Enter / Esc |
 | Transcribe the current audio again | ⇧⌘R | Ctrl+Shift+R |
 | Save transcript / Choose export format | ⌘S / ⇧⌘E | Ctrl+S / Ctrl+Shift+E |
@@ -122,7 +135,7 @@ All three apps transcribed two [Northern Sámi recordings](https://huggingface.c
 
 1. Enable **Speaker labels** (**Speakers** on Android) before starting if you want to separate speakers. Nemotron assigns anonymous numbers within one recording. The same number in another recording can refer to a different person.
 2. For a recording, choose **Audio file** on desktop, **Import audio** on Android or **Import** on iPhone. Desktop also accepts drag and drop. Press **Play** to check the audio. You can seek, pause or choose a different file before selecting **Transcribe**. [Desktop preview](assets/screenshots/preview.png) · [Android preview](assets/screenshots/android-preview.png) · [iPhone preview](assets/screenshots/iphone-preview.png)
-3. For live speech, choose **Live mic → Start recording** on desktop or **Record** on mobile. Allow microphone access and keep the app in the foreground. Interim words may change. Press **Stop** to finish processing the last words.
+3. For live speech, choose **Live mic → Start recording** on desktop or **Record** on mobile. Allow microphone access and keep the app in the foreground. Interim words may change. Use [Pause and Resume](#pause-or-add-to-a-recording) for breaks. Press **Stop** to finish processing the last words. [Paused on Android](assets/screenshots/android-paused.png) · [Paused on iPhone](assets/screenshots/iphone-paused.png)
 
 ### Listen and follow the transcript
 
@@ -200,7 +213,7 @@ Use a 15–30 second recording with two distinct, successive speakers to exercis
 SAMI_TEST_AUDIO=/absolute/path/to/two-speakers.wav cargo test --locked --release -p sami-scribe two_speaker_recording -- --ignored
 ```
 
-To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
+To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including pause and resume, stopping while paused, continuation, recovery from a failed take, source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
 
 On macOS and Linux, the desktop executable can also emit final JSON on standard output. Add `--live` to replay the file through the microphone processing mode without pacing it in real time.
 
@@ -246,6 +259,8 @@ The evaluator transcribes each WAV independently, reading the matching JSON `tex
 The [Rust engine](core/src/lib.rs) receives mono PCM, resamples to 16 kHz when necessary and aligns the model's word times to speaker turns. It selects a quiet cut in overlapping windows and keeps one second of preceding audio for context. File recognition uses windows of up to 22 seconds. Live mode re-decodes a moving window of up to nine seconds, requesting interim results after roughly two seconds of new audio. Nemotron processes each sample once with a continuous speaker cache. The mobile apps call [the same API](include/sami.h) over JNI or Swift's C interop.
 
 ## What to expect
+
+In 0.4.0 tests on macOS, Android Emulator and iPhone Simulator, we recorded the same two-speaker sample twice using prerecorded input. Pausing, resuming and continuing after Stop produced a single 49.19975-second WAV. All 787,196 samples matched the input, and the second take’s subtitles shifted by the first take’s duration (24.599875 seconds), rounded to milliseconds.
 
 For 0.3.1, the [Windows and Ubuntu release checks](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842810536) ran the extracted x64 and ARM64 packages through file transcription and live replay with both speakers. The Mac disk image passed the same checks on Apple silicon and under Rosetta. Android Emulator and iPhone Simulator checks covered preview, continuous playback, highlighted segments, live replay and saving all four formats. The [standalone Linux tests](https://github.com/NationalLibraryOfNorway/nb-sami-asr-parakeet-apps/actions/runs/49842799114) verify file transcription, live replay, timestamps and speaker labels on Ubuntu 22.04 and Debian 12. They also open the interface and switch modes on both systems and Ubuntu 24.04. These tests run without networking. Replay tests use a WAV and do not measure microphone latency.
 
