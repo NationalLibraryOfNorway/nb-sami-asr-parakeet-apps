@@ -48,6 +48,14 @@ nav button[aria-pressed=true],nav button[aria-pressed=true]:hover:not(:disabled)
 .picker select{appearance:none;-webkit-appearance:none;padding:0 38px;width:100%;font-size:14px;background:none;border:none;height:100%;text-overflow:ellipsis}
 .primary{color:white;background:var(--teal);height:46px;font-weight:600;font-size:15px;border-radius:11px}
 .primary:not(:disabled):hover{background:#005750}
+.recordControls{display:flex;gap:10px}
+.recordControls button{flex:1;min-width:0;padding-inline:8px;line-height:1.15}
+#pauseRecording{transition:none;color:var(--teal);font-size:15px;font-weight:600;border:1px solid #a6cac4;background:#f2faf8;border-radius:11px}
+#pauseRecording:hover:not(:disabled){background:#e2f2ef}
+#pauseRecording.resume{color:white;background:var(--teal);border-color:var(--teal)}
+#pauseRecording.resume:hover:not(:disabled){background:#005750}
+#recorder.paused #status:before{content:'';display:inline-block;width:3px;height:10px;border-inline:3px solid #905417;margin-right:6px}
+#recorder.paused #status{color:#754513}
 .primary.stop{background:#bd473b}
 .primary.stop:not(:disabled):hover{background:#aa3e34}
 #choose{flex-direction:column;border:1.5px dashed #88ada5;height:calc(clamp(150px,calc(100vh - 535px),255px) + 56px);background:#f6faf8;color:#5a7470;gap:8px;overflow:hidden}
@@ -182,6 +190,11 @@ mark.chosen{background:#ffbd75;color:#432209;outline:1px solid #db9037}
 kbd{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:1px}
 #replace{color:#aa3e34}
 #confirm form{flex-wrap:wrap}
+#confirm.continuation{max-width:min(620px,95vw)}
+#confirm.continuation form{gap:7px}
+#confirm.continuation button{height:auto;min-height:40px;padding-inline:13px;font-size:14px}
+#confirm.continuation #protect{border:1px solid var(--edge);color:var(--teal)}
+#confirm.continuation #append{padding-inline:18px}
 #guideLink{color:var(--teal);margin-right:auto}
 #credits h2 small{font-size:13px;color:var(--muted);font-weight:450;margin-left:10px}
 @media(max-width:900px){#player{gap:6px}#rate{font-size:12px;width:62px}#restart{padding:5px}#togglePlay{padding-inline:7px}}

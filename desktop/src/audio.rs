@@ -1,7 +1,12 @@
+mod capture;
+mod join;
+
+pub use join::append_recording;
+
 use anyhow::{bail, ensure, Context, Result};
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
-    Sample, SampleFormat,
+    SampleFormat,
 };
 use sami::{Session, Transcript};
 use std::{
@@ -9,9 +14,9 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        Arc,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 use symphonia::core::{
     audio::SampleBuffer,
@@ -27,7 +32,9 @@ pub enum Update {
     Text(Transcript),
     FileProgress(f64, Option<f64>),
     Listening,
-    Meter(f32),
+    Paused(bool),
+    ResumeFailed,
+    Meter(f32, f64),
 }
 
 // Keep playback and recognition on the same track and decoded sample timeline.
@@ -255,8 +262,12 @@ pub fn record(
     device: Option<&str>,
     engine: &mut Session,
     stop: Arc<AtomicBool>,
-    mut emit: impl FnMut(Update),
+    paused: Arc<AtomicBool>,
+    emit: impl FnMut(Update),
 ) -> Result<Option<crate::playback::Source>> {
+    if stop.load(Ordering::Acquire) {
+        return Ok(None);
+    }
     #[cfg(target_os = "macos")]
     {
         extern "C" {
@@ -281,105 +292,45 @@ pub fn record(
         .context("Cannot access the microphone. Check microphone permissions.")?;
     let rate = supported.sample_rate().0 as usize;
     let channels = supported.channels() as usize;
-    let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(2048);
-    let (error_tx, errors) = mpsc::channel::<anyhow::Error>();
-    let failed = error_tx.clone();
-    let on_error = move |e: cpal::StreamError| {
-        let _ = failed.send(e.into());
-    };
-    let stopped = stop.clone();
-    let send = move |mono: Vec<f32>| {
-        if stopped.load(Ordering::Acquire) {
-            return;
-        }
-        if tx.try_send(mono).is_err() {
-            let _ = error_tx.send(CaptureIssue::Backlog.into());
-            stopped.store(true, Ordering::Release);
-        }
-    };
-    macro_rules! input {
-        ($sample:ty) => {
-            mic.build_input_stream(
-                &supported.config(),
-                move |data: &[$sample], _| {
-                    send(
-                        data.chunks_exact(channels)
-                            .map(|c| {
-                                c.iter().map(|&v| v.to_sample::<f32>()).sum::<f32>()
-                                    / channels as f32
-                            })
-                            .collect(),
-                    )
-                },
-                on_error,
-                None,
-            )?
+    ensure!(channels > 0 && rate > 0, "Invalid microphone format");
+    let open = |input: capture::Input| -> Result<_> {
+        let errors = input.errors.clone();
+        let on_error = move |e: cpal::StreamError| {
+            let _ = errors.send(e.into());
         };
-    }
-    let stream = match supported.sample_format() {
-        SampleFormat::F32 => input!(f32),
-        SampleFormat::F64 => input!(f64),
-        SampleFormat::I8 => input!(i8),
-        SampleFormat::I16 => input!(i16),
-        SampleFormat::I32 => input!(i32),
-        SampleFormat::U8 => input!(u8),
-        SampleFormat::U16 => input!(u16),
-        SampleFormat::U32 => input!(u32),
-        other => {
-            bail!("This microphone uses the unsupported format {other}. Choose a different input.")
+        macro_rules! input {
+            ($sample:ty) => {
+                mic.build_input_stream(
+                    &supported.config(),
+                    move |data: &[$sample], _| input.push(data, channels),
+                    on_error,
+                    None,
+                )?
+            };
         }
-    };
-    stream.play().context("Cannot start the microphone")?;
-    emit(Update::Listening);
-    let mut last = Instant::now();
-    let mut peak = 0f32;
-    // Keep only the samples actually fed into this session. Conversion and
-    // allocation happen off the real-time input callback, never on disk.
-    let mut recording = Vec::new();
-    let mut feed = |data: &[f32]| -> Result<_> {
-        recording.extend(data.iter().map(|&x| x.clamp(-1., 1.).to_sample::<i16>()));
-        engine.feed(data, rate, false)
-    };
-    while !stop.load(Ordering::Acquire) {
-        if let Ok(e) = errors.try_recv() {
-            return Err(e);
-        }
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(data) => {
-                for x in &data {
-                    peak = peak.max(x.abs())
-                }
-                if last.elapsed().as_millis() >= 50 {
-                    emit(Update::Meter(peak));
-                    peak = 0.;
-                    last = Instant::now();
-                }
-                if let Some(t) = feed(&data)? {
-                    emit(Update::Text(t))
-                }
+        let stream = match supported.sample_format() {
+            SampleFormat::F32 => input!(f32),
+            SampleFormat::F64 => input!(f64),
+            SampleFormat::I8 => input!(i8),
+            SampleFormat::I16 => input!(i16),
+            SampleFormat::I32 => input!(i32),
+            SampleFormat::U8 => input!(u8),
+            SampleFormat::U16 => input!(u16),
+            SampleFormat::U32 => input!(u32),
+            other => {
+                bail!("This microphone uses the unsupported format {other}. Choose a different input.")
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => bail!("Microphone disconnected"),
-            _ => (),
-        }
-    }
-    drop(stream);
-    // Stop taking new samples, then drain everything already captured.
-    if let Ok(e) = errors.try_recv() {
-        return Err(e);
-    }
-    for data in rx.try_iter() {
-        if let Some(t) = feed(&data)? {
-            emit(Update::Text(t))
-        }
-    }
-    if let Some(t) = engine.feed(&[], rate, true)? {
-        emit(Update::Text(t))
-    }
-    Ok(
-        (!recording.is_empty()).then_some(crate::playback::Source::Recording {
-            rate,
-            samples: recording,
-        }),
+        };
+        stream.play().context("Cannot start the microphone")?;
+        Ok(stream)
+    };
+    capture::run(
+        rate,
+        stop,
+        paused,
+        open,
+        |audio, finish| engine.feed(audio, rate, finish),
+        emit,
     )
 }
 

@@ -111,8 +111,13 @@ enum Action {
         live: bool,
         #[serde(default)]
         repeat: bool,
+        #[serde(default)]
+        append: bool,
         speakers: bool,
         device: Option<String>,
+    },
+    PauseRecording {
+        paused: bool,
     },
     Stop,
     Copy {
@@ -141,59 +146,116 @@ struct JobFailure {
     detail: String,
 }
 
+#[derive(Clone, Default)]
+struct JobControl {
+    stop: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
+}
+
+enum Input {
+    File(PathBuf),
+    Replay(Arc<playback::Source>),
+    Microphone {
+        device: Option<String>,
+        previous: Option<Arc<playback::Source>>,
+    },
+}
+
+impl Input {
+    // Use the entire stored clip, including trailing silence, regardless of
+    // the playback position or the last recognized word.
+    fn offset(&self) -> f64 {
+        if let Self::Microphone {
+            previous: Some(previous),
+            ..
+        } = self
+        {
+            if let playback::Source::Recording { samples, rate } = previous.as_ref() {
+                return samples.len() as f64 / *rate as f64;
+            }
+        }
+        0.
+    }
+}
+
+fn capture_event(update: Update, offset: f64) -> Value {
+    match update {
+        Update::Text(mut t) => {
+            for segment in &mut t.segments {
+                segment.start += offset;
+                segment.end += offset;
+            }
+            json!({"event":"text","segments":t.segments})
+        }
+        Update::FileProgress(pos, total) => json!({"event":"progress","pos":pos,"total":total}),
+        Update::Listening => json!({"event":"listening","offset":offset}),
+        Update::ResumeFailed => json!({"event":"resumeFailed"}),
+        Update::Paused(paused) => json!({"event":"recordingPaused","paused":paused}),
+        Update::Meter(peak, seconds) => {
+            json!({"event":"meter","peak":peak,"elapsed":offset+seconds})
+        }
+    }
+}
+
 fn job(
     proxy: &EventLoopProxy<Message>,
-    file: Option<PathBuf>,
-    replay: Option<Arc<playback::Source>>,
+    input: Input,
     speakers: bool,
-    device: Option<String>,
-    stop: Arc<AtomicBool>,
+    control: JobControl,
 ) -> Result<Option<playback::Source>, JobFailure> {
     let mut session =
-        engine(speakers, file.is_none() && replay.is_none()).map_err(|error| JobFailure {
-            key: "modelError",
-            detail: format!("{error:#}"),
-        })?;
-    if stop.load(Ordering::Acquire) {
-        return Ok(None);
-    }
-    let emit = |ev| {
-        send(
-            proxy,
-            match ev {
-                Update::Text(t) => json!({"event":"text","segments":t.segments}),
-                Update::FileProgress(pos, total) => {
-                    json!({"event":"progress","pos":pos,"total":total})
-                }
-                Update::Listening => json!({"event":"listening"}),
-                Update::Meter(peak) => json!({"event":"meter","peak":peak}),
-            },
-        )
-    };
-    if let Some(recording) = replay {
-        playback::transcribe_recording(&recording, &mut session, &stop, emit)
-            .map(|_| None)
-            .map_err(|error| JobFailure {
-                key: "fileError",
-                detail: format!("{error:#}"),
-            })
-    } else if let Some(path) = file {
-        audio::file(&path, &mut session, &stop, emit)
-            .map(|_| None)
-            .map_err(|error| JobFailure {
-                key: "fileError",
-                detail: format!("{error:#}"),
-            })
-    } else {
-        audio::record(device.as_deref(), &mut session, stop, emit).map_err(|error| {
-            let key = error
-                .downcast_ref::<audio::CaptureIssue>()
-                .map_or("micError", |issue| issue.key());
+        engine(speakers, matches!(input, Input::Microphone { .. })).map_err(|error| {
             JobFailure {
-                key,
+                key: "modelError",
                 detail: format!("{error:#}"),
             }
-        })
+        })?;
+    if control.stop.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let offset = input.offset();
+    let emit = |ev| send(proxy, capture_event(ev, offset));
+    let file_error = |error| JobFailure {
+        key: "fileError",
+        detail: format!("{error:#}"),
+    };
+    match input {
+        Input::Replay(recording) => {
+            playback::transcribe_recording(&recording, &mut session, &control.stop, emit)
+                .map(|_| None)
+                .map_err(file_error)
+        }
+        Input::File(path) => audio::file(&path, &mut session, &control.stop, emit)
+            .map(|_| None)
+            .map_err(file_error),
+        Input::Microphone { device, previous } => {
+            let take = audio::record(
+                device.as_deref(),
+                &mut session,
+                control.stop,
+                control.paused,
+                emit,
+            )
+            .map_err(|error| {
+                let key = error
+                    .downcast_ref::<audio::CaptureIssue>()
+                    .map_or("micError", |issue| issue.key());
+                JobFailure {
+                    key,
+                    detail: format!("{error:#}"),
+                }
+            })?;
+            // Keep the original in Player until a complete replacement is ready.
+            match (previous, take) {
+                (Some(previous), Some(take)) => audio::append_recording(&previous, take)
+                    .map(Some)
+                    .map_err(|error| JobFailure {
+                        key: "appendError",
+                        detail: format!("{error:#}"),
+                    }),
+                (_, take) => Ok(take),
+            }
+        }
     }
 }
 
@@ -205,7 +267,7 @@ struct App {
     selection: Option<PathBuf>,
     pending: Option<PathBuf>,
     player: playback::Player,
-    running: Option<Arc<AtomicBool>>,
+    running: Option<JobControl>,
     clipboard: Option<arboard::Clipboard>,
 }
 impl App {
@@ -328,9 +390,14 @@ impl App {
                     );
                 }
             }
+            Action::PauseRecording { paused } => {
+                if let Some(control) = &self.running {
+                    control.paused.store(paused, Ordering::Release);
+                }
+            }
             Action::Stop => {
-                if let Some(flag) = &self.running {
-                    flag.store(true, Ordering::Release)
+                if let Some(control) = &self.running {
+                    control.stop.store(true, Ordering::Release);
                 }
             }
             Action::Copy { text } => {
@@ -415,39 +482,44 @@ impl App {
             Action::Start {
                 live,
                 repeat,
+                append,
                 speakers,
                 device,
             } => {
-                let replay = if repeat {
-                    Some(
-                        self.player
-                            .recording()
-                            .context("Recording no longer available")?,
-                    )
-                } else {
-                    None
+                let recording = || {
+                    self.player
+                        .recording()
+                        .context("Recording no longer available")
                 };
-                let path = if live || repeat {
-                    None
-                } else {
-                    Some(
+                let input = match (live, repeat, append) {
+                    (true, false, false) => Input::Microphone {
+                        device,
+                        previous: None,
+                    },
+                    (true, false, true) => Input::Microphone {
+                        device,
+                        previous: Some(recording()?),
+                    },
+                    (false, true, false) => Input::Replay(recording()?),
+                    (false, false, false) => Input::File(
                         self.selection
                             .clone()
                             .context("Select an audio file first")?,
-                    )
+                    ),
+                    _ => anyhow::bail!("Invalid recording mode"),
                 };
-                if live && !repeat {
+                if live && !append {
                     self.selection = None;
                     self.player.load(None);
                 } else {
                     self.player.stop();
                 }
-                let stop = Arc::new(AtomicBool::new(false));
-                self.running = Some(stop.clone());
+                let control = JobControl::default();
+                self.running = Some(control.clone());
                 let p = proxy.clone();
                 thread::spawn(move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        job(&p, path, replay, speakers, device, stop)
+                        job(&p, input, speakers, control)
                     }))
                     .unwrap_or_else(|_| {
                         Err(JobFailure {
@@ -717,6 +789,7 @@ fn desktop() -> Result<()> {
                         Action::ApplySettings { .. } | Action::Forget => "settingsError",
                         Action::Save { .. } | Action::SaveRecording => "saveError",
                         Action::Copy { .. } => "copyError",
+                        Action::Start { append: true, .. } => "appendError",
                         Action::Start { .. } => "fileError",
                         Action::Browse { .. } => "linkError",
                         _ => "processingError",
@@ -809,5 +882,44 @@ fn main() -> Result<()> {
         Ok(())
     } else {
         desktop()
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use super::*;
+    #[test]
+    fn continuation_uses_pcm_clock_for_words_and_meter() {
+        let input = Input::Microphone {
+            device: None,
+            previous: Some(Arc::new(playback::Source::Recording {
+                rate: 48000,
+                samples: vec![0; 216000],
+            })),
+        };
+        let offset = input.offset();
+        assert_eq!(offset, 4.5);
+        assert_eq!(
+            capture_event(Update::Meter(0., 0.75), offset)["elapsed"],
+            5.25
+        );
+        let text = sami::Transcript {
+            segments: vec![sami::Segment {
+                start: 0.25,
+                end: 1.,
+                text: "Bures".into(),
+                speaker: 1,
+                partial: true,
+            }],
+        };
+        let event = capture_event(Update::Text(text), offset);
+        assert_eq!(event["segments"][0]["start"], 4.75);
+        assert_eq!(event["segments"][0]["end"], 5.5);
+        assert_eq!(event["segments"][0]["partial"], true);
+        assert_eq!(capture_event(Update::Paused(true), offset)["paused"], true);
+        assert_eq!(
+            capture_event(Update::Paused(false), offset)["paused"],
+            false
+        );
     }
 }

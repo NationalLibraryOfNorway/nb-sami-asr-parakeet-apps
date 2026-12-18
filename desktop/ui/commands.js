@@ -87,16 +87,21 @@ function confirmDiscard(action,then,cancel=()=>{},keepRecording=false){
   if(!text&&!audio&&(closing||(!segments.length&&!recording())))return then();
   const dialog=$("confirm");
   if(dialog.open){cancel();return}
-  label("confirmtitle",closing?"saveBefore":action==="clear"?"clearQuestion":"replaceQuestion");
+  const canAppend=action==="record"&&recording();
+  dialog.classList.toggle("continuation",canAppend);
+  $("append").hidden=!canAppend;
+  $("protect").classList.toggle("primary",!canAppend);
+  label("confirmtitle",canAppend?"continueQuestion":closing?"saveBefore":action==="clear"?"clearQuestion":"replaceQuestion");
   const warnings=[text&&t("loseText"),audio&&t("loseAudio")].filter(Boolean);
-  dialog.querySelector("p").textContent=warnings.join(" ");
-  dialog.querySelector("p").hidden=!warnings.length;
-  label("replace",closing?"discardNow":action);
+  dialog.querySelector("p").textContent=canAppend?t(warnings.length?"continueHint":"continueSavedHint"):warnings.join(" ");
+  dialog.querySelector("p").hidden=!canAppend&&!warnings.length;
+  label("replace",closing?"discardNow":action==="record"?"replace":action);
   $("protect").hidden=!warnings.length;
-  label("protect",audio&&!text?"saveRecording":"saveNow");
+  label("protect",canAppend?"saveAndReplace":audio&&!text?"saveRecording":"saveNow");
   dialog.returnValue="cancel";
   dialog.onclose=()=>{
-    if(dialog.returnValue==="ok")then();
+    if(dialog.returnValue==="append"&&canAppend)startLive(true);
+    else if(dialog.returnValue==="ok")then();
     else if(dialog.returnValue==="save"){
       const saveAudio=()=>audio?save("wav",then,cancel):then();
       if(text)save(prefs?.format||"txt",saveAudio,cancel);
@@ -113,6 +118,8 @@ function requestClose(id){
   if(busy){
     if(stopping){deferredClose=id;return}
     const dialog=$("confirm");
+    dialog.classList.remove("continuation");
+    $("append").hidden=true;
     label("confirmtitle","finishFirst");
     dialog.querySelector("p").hidden=true;
     $("protect").hidden=true;
@@ -247,6 +254,8 @@ function tree(){
   ]));
   result.push(group("transcriptionMenu",[
     item("record",t(busy&&live?"stop":"start"),"CmdOrCtrl+R",!saving&&!stopping&&(!busy||live)),
+    item("pauseCapture",t(micState==="paused"||micState==="resuming"?"resumeRecording":"pauseRecording"),"CmdOrCtrl+Shift+P",busy&&live&&!stopping&&!$("pauseRecording").disabled),
+    item("continueRecording",t("continueRecording"),null,ready&&recording()),
     item("transcribe",t("transcribeFile"),"CmdOrCtrl+Enter",ready&&!!file),
     item("cancelJob",t("cancelJob"),"Escape",busy&&!live&&!stopping),separator,
     group("microphones",Array.from($("device").options,(option,i)=>
@@ -391,8 +400,10 @@ function command(id){
       send("window",{action:id});break;
     case "record":
       if(busy)$("start").click();
-      else confirmDiscard("replace",()=>{chooseMode(true);begin();});
+      else requestRecording();
       break;
+    case "pauseCapture":$("pauseRecording").click();break;
+    case "continueRecording":startLive(true);break;
     case "transcribe":case "again":{
       const replay=recording();
       confirmDiscard("replace",()=>{chooseMode(false);begin(replay);},()=>{},replay);

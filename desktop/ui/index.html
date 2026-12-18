@@ -83,7 +83,10 @@
         <label class="picker"><svg><use href="#mic"/></svg><select id="device" data-aria="input"><option value=""></option></select><svg><use href="#chevron"/></svg></label>
       </div>
       <button id="choose" hidden><span class="uploadIcon"><svg><use href="#upload"/></svg></span><strong id="filename"></strong><span id="fileinfo"></span><small id="formats" data-i18n="formats"></small><span id="change" hidden><svg><use href="#switchIcon"/></svg><span data-i18n="changeFile"></span></span><progress hidden id="progress"></progress></button>
-      <button id="start" class="primary"><svg><use href="#mic"/></svg><span></span></button>
+      <div class="recordControls">
+        <button id="pauseRecording" hidden><svg aria-hidden="true"><use href="#pauseIcon"/></svg><span></span></button>
+        <button id="start" class="primary"><svg aria-hidden="true"><use href="#mic"/></svg><span></span></button>
+      </div>
     </section>
     <section class="options">
       <label><svg><use href="#time"/></svg><span><span data-i18n="timestamps"></span><small data-i18n="timeHint"></small></span><input id="timestamps" type="checkbox" role="switch" checked></label>
@@ -132,7 +135,7 @@
   </section>
 </main>
 <dialog id="credits"><h2 data-i18n="about"></h2><div class="experimental" role="note"><svg aria-hidden="true"><use href="#info"/></svg><span data-i18n="experimentalNotice"></span></div><p data-i18n="aboutBody"></p><pre id="notice" lang="en"></pre><form method="dialog"><button class="primary" data-i18n="done"></button></form></dialog>
-<dialog id="confirm"><h2 id="confirmtitle"></h2><p data-i18n="discard"></p><form method="dialog"><button value="cancel" data-i18n="cancel"></button><button id="replace" value="ok"></button><button id="protect" class="primary" value="save" data-i18n="saveNow"></button></form></dialog>
+<dialog id="confirm"><h2 id="confirmtitle"></h2><p data-i18n="discard"></p><form method="dialog"><button value="cancel" data-i18n="cancel"></button><button id="replace" value="ok"></button><button id="protect" class="primary" value="save" data-i18n="saveNow"></button><button id="append" class="primary" value="append" data-i18n="continueRecording" hidden></button></form></dialog>
 <dialog id="guide"><h2 id="guideTitle"></h2><div id="guideBody"></div>
   <form method="dialog"><button type="button" id="guideLink" hidden></button><button class="primary" data-i18n="done"></button></form>
 </dialog>

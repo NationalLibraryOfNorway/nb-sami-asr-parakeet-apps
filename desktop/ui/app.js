@@ -1,8 +1,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const send = (cmd,extra={}) => window.ipc.postMessage(JSON.stringify({cmd,...extra}));
-let live=true, busy=false, file=null, segments=[], started=0, stopping=false;
-let repeating=false, usedSpeakers=false, notifyTimeout, lastRender=-1;
+let live=true, busy=false, file=null, segments=[], stopping=false;
+let repeating=false, usedSpeakers=false, notifyTimeout;
+let micState="idle", continuation=null;
 let language=document.documentElement.lang;
 function t(key, values={}){
   const text=catalog[language][key] ?? catalog.en[key] ?? "";
@@ -134,7 +135,15 @@ function controls(){
   for (const id of ["live","import","choose","device","speakers"]) $(id).disabled=busy;
   $("start").disabled=stopping || (!live&&!file&&!busy);
   $("start").classList.toggle("stop",busy);
-  const title=stopping ? "finishing" : busy ? (live ? "stop":"cancel") : (live ? "start":"transcribeFile");
+  const paused=micState==="paused"||micState==="resuming";
+  const pause=$("pauseRecording");
+  pause.hidden=!busy||!live||stopping;
+  pause.disabled=!["listening","paused"].includes(micState);
+  pause.classList.toggle("resume",paused);
+  pause.querySelector("use").setAttribute("href",paused?"#playIcon":"#pauseIcon");
+  pause.querySelector("span").textContent=t(paused?"resume":"pause");
+  pause.setAttribute("aria-label",t(paused?"resumeRecording":"pauseRecording"));
+  const title=stopping ? "finishing" : busy ? (live ? "stopShort":"cancel") : (live ? "start":"transcribeFile");
   $("start").querySelector("use").setAttribute("href",busy ? "#stop":live ? "#mic":"#file");
   $("start").querySelector("span").textContent=t(title);
   $("filename").textContent=file ? file.name : t("chooseFile");
@@ -235,40 +244,58 @@ function menu(open){
   $("menu").hidden=!open;
   $("export").setAttribute("aria-expanded",String(open));
 }
-function begin(repeat=false){
+function startLive(append=false){
+  if(busy||saving||(append&&!recording()))return;
+  chooseMode(true);
+  begin(false,append);
+}
+function requestRecording(){
+  confirmDiscard("record",()=>startLive());
+}
+function begin(repeat=false,append=false){
   closeFind();
   repeating=repeat;
   if(repeat)live=false;
   busy=true;
-  if(live){file=null;savedAudio=true;setSource(null)}
+  micState=live?"starting":"idle";
+  // A take is tentative until native capture returns a combined source. Keep
+  // both the previous transcript and its save state on a failed or empty take.
+  continuation=append?{
+    segments,usedSpeakers,savedText,
+    speakerOffset:segments.reduce((n,s)=>Math.max(n,s.speaker||0),0),
+    labels:$("speakers").checked
+  }:null;
+  if(live&&!append){file=null;savedAudio=true;setSource(null)}
   else if(playback)playback={...playback,playing:false,position:0,ended:false};
   stopping=false;
-  usedSpeakers=diarize;
-  $("speakers").checked=diarize;
-  savedText=true;
+  usedSpeakers=diarize||(append&&usedSpeakers);
+  if(!append||!continuation.usedSpeakers)$("speakers").checked=diarize;
+  if(!append){savedText=true;segments=[];}
   $("error").hidden=true;
-  $("timer").textContent="00:00:00";
+  $("timer").textContent=clock(append?playback?.duration||0:0);
   label("status","loading");
   label("emptytitle",live?"preparing":"processingFile");
   label("emptyinfo","processing");
   label("state","starting");
   $("progress").hidden=live||repeating;
   $("progress").removeAttribute("value");
-  segments=[];
-  lastRender=-1;
   controls();
   render();
-  send("start",{live,repeat,speakers:usedSpeakers,device:$("device").value});
-
+  send("start",{live,repeat,append,speakers:diarize,device:$("device").value});
 }
-function finish(message){
+function finish(message,completedTake=false){
+  if(continuation&&!completedTake){
+    ({segments,usedSpeakers,savedText}=continuation);
+    $("speakers").checked=continuation.labels;
+  }
+  continuation=null;
   const cancelled=stopping&&!live;
   if(repeating){live=true;repeating=false;}
   busy=false;
-  started=0;
+  micState="idle";
   stopping=false;
   $("meter").hidden=$("progress").hidden=true;
-  $("recorder").classList.remove("recording");
+  $("recorder").classList.remove("recording","paused");
   label("status",message?"recordingStopped":live?"recordingEnded":"readyRecord");
   label("state",message?"stopped":cancelled?"cancelled":"complete");
   controls();render();
@@ -329,16 +356,35 @@ function receiveEvent(msg){
     case "drag":$("drag").hidden=busy||!msg.over;break;
     case "listening":
       if(stopping)break;
-      $("recorder").classList.add("recording");
-      started=performance.now();
-      label("status","recording");
-      label("emptytitle","listening");
-      label("emptyinfo","asYouSpeak");
-      label("state","live");
+      $("timer").textContent=clock(msg.offset||0);
+      // Fall through to the same controls used after a successful resume.
+    case "recordingPaused":{
+      if(stopping||!busy||!live)break;
+      const paused=!!msg.paused;
+      micState=paused?"paused":"listening";
+      $("recorder").classList.toggle("recording",!paused);
+      $("recorder").classList.toggle("paused",paused);
+      label("status",paused?"recordingPaused":"recording");
+      label("emptytitle",paused?"recordingPaused":"listening");
+      label("emptyinfo",paused?"pausedHint":"asYouSpeak");
+      label("state",paused?"recordingPaused":"live");
       peaks.fill(0);
-      $("meter").hidden=false;
+      $("meter").hidden=paused;
+      controls();
+      break;
+    }
+    case "resumeFailed":
+      stopping=true;
+      label("status","finishing");
+      label("state","finishing");
+      label("errorMessage","resumeError");
+      $("diagnostic").hidden=true;
+      $("error").hidden=false;
+      controls();
       break;
     case "meter":
+      if(stopping||!["listening","pausing"].includes(micState))break;
+      if(Number.isFinite(msg.elapsed))$("timer").textContent=clock(msg.elapsed);
       peaks.shift();
       peaks.push(Math.min(1,Math.sqrt(msg.peak)*1.6));
       bars.forEach((b,i)=>b.style.height=(3+37*peaks[i])+"px");
@@ -350,13 +396,22 @@ function receiveEvent(msg){
       label("state","transcribing");
       break;
     case "text":
-      savedText=!msg.segments.length;
-      segments=msg.segments;
+      // Each live update replaces just this take's provisional words. Speaker
+      // numbers are local to each recognizer, so don't reuse earlier identities.
+      if(continuation){
+        const {speakerOffset}=continuation;
+        segments=continuation.segments.concat(msg.segments.map(s=>
+          s.speaker?{...s,speaker:s.speaker+speakerOffset}:s));
+        savedText=continuation.savedText&&!msg.segments.length;
+      }else{
+        savedText=!msg.segments.length;
+        segments=msg.segments;
+      }
       render(true);
       break;
     case "done":
       if(msg.source){savedAudio=false;setSource(msg.source);}
-      finish();
+      finish(null,!!msg.source);
       if(deferredClose){const id=deferredClose;deferredClose=null;requestClose(id);}
       break;
     case "error":deferredClose=null;finish(msg);break;
@@ -374,10 +429,17 @@ $("speakers").onchange=()=>{
   if(!segments.length||!usedSpeakers) diarize=$("speakers").checked;
   render();controls();
 };
+$("pauseRecording").onclick=()=>{
+  if(!busy||!live||stopping||$("pauseRecording").disabled)return;
+  const paused=micState==="listening";
+  micState=paused?"pausing":"resuming";
+  label("status",micState);
+  controls();
+  send("pauseRecording",{paused});
+};
 $("start").onclick=()=>{
-  if(!busy)return confirmDiscard("replace",()=>begin());
+  if(!busy)return live?requestRecording():confirmDiscard("replace",()=>begin());
   stopping=true;
-  started=0;
   label("status","finishing");
   label("state",live?"finishing":"cancelling");
   $("meter").hidden=true;
@@ -406,8 +468,3 @@ $("clear").onclick=()=>confirmDiscard("clear",()=>{
   controls();render();resetEmpty();
 });
 $("about").onclick=()=>$("credits").showModal();
-setInterval(()=>{
-  if(!started)return;
-  const seconds=Math.floor((performance.now()-started)/1000);
-  if(seconds!==lastRender){$("timer").textContent=clock(seconds);lastRender=seconds}
-},200);

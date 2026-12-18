@@ -357,6 +357,147 @@ async function commands(browser, platform){
   await page.close();
   console.log("Passed menu, search, recording and save safeguards",platform);
 }
+// Drive the same confirmation, menu, keyboard and capture acknowledgements as
+// the native app. The second take starts after all PCM, including trailing quiet.
+async function recordingControls(browser){
+  const page=await browser.newPage({viewport:{width:1110,height:740}});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(3500);
+  await page.evaluate(()=>{
+    window.sent=[];
+    window.ipc={postMessage:s=>window.sent.push(JSON.parse(s))};
+  });
+  await page.setContent(html);
+  const event=data=>page.evaluate(m=>window.receive(m),data);
+  const command=id=>event({event:"command",id});
+  const last=()=>page.evaluate(()=>sent.filter(x=>x.cmd!=="menus").at(-1));
+  const click=sel=>page.locator(sel).click();
+  const cancel=async()=>{
+    await click('#confirm [value="cancel"]');
+    await page.waitForFunction(()=>!document.querySelector("dialog[open]"));
+  };
+  const shot=async name=>{
+    if(process.env.SAMI_SCREENSHOTS){
+      await page.mouse.move(1,1);
+      await page.screenshot({animations:"disabled",path:path.join(process.env.SAMI_SCREENSHOTS,name+".png")});
+    }
+  };
+  const prefs={speed:1,device:"",format:"srt",skip:5,speakers:true,follow:true,remember:true,timestamps:true};
+  await event({event:"preferences",language:"en",prefs,platform:"macos",recent:[],version:"0.4.0"});
+  const first={start:.24,end:3.26,text:"Bures boahtin Sápmái.",speaker:1};
+  const second={start:4.75,end:6.25,text:"Ollu giitu!",speaker:1};
+  const initial=()=>page.evaluate(()=>({source,segments,savedAudio,savedText}));
+  await click("#start");
+  assert.equal((await last()).append,false);
+  assert.equal(await page.isDisabled("#pauseRecording"),true);
+  await event({event:"listening",offset:0});
+  await event({event:"meter",elapsed:4.5,peak:.5});
+  await event({event:"text",segments:[first]});
+  await click("#pauseRecording");
+  assert.deepEqual(await last(),{cmd:"pauseRecording",paused:true});
+  assert.equal(await page.isDisabled("#pauseRecording"),true);
+  assert.equal(await page.isDisabled("#start"),false);
+  await event({event:"recordingPaused",paused:true});
+  await event({event:"meter",elapsed:36,peak:1});
+  assert.equal(await page.textContent("#timer"),"00:00:04");
+  assert.equal(await page.textContent("#pauseRecording span"),"Resume");
+  await shot("desktop-paused");
+  await page.keyboard.press("Meta+Shift+p");
+  assert.deepEqual(await last(),{cmd:"pauseRecording",paused:false});
+  await event({event:"recordingPaused",paused:false});
+  assert.equal(await page.textContent("#pauseRecording span"),"Pause");
+  await command("pauseCapture");
+  assert.deepEqual(await last(),{cmd:"pauseRecording",paused:true});
+  await event({event:"recordingPaused",paused:true});
+  await click("#start");
+  assert.equal((await last()).cmd,"stop");
+  await event({event:"done",source:1});
+  await event({event:"playback",playing:false,position:1,duration:4.5,source:1});
+  assert.equal(await page.isVisible("#pauseRecording"),false);
+  await click("#start");
+  assert.equal(await page.isVisible("#append"),true);
+  await shot("desktop-continue");
+  await cancel();
+  assert.deepEqual(await initial(),{source:1,segments:[first],savedAudio:false,savedText:false});
+  // Clearing and closing may ask to save, but must never start a capture.
+  for(const action of ["new","quit"]){
+    await command(action);
+    assert.equal(await page.isVisible("#append"),false);
+    await cancel();
+  }
+  await command("record");
+  await click("#append");
+  await page.waitForFunction(()=>busy);
+  assert.equal((await last()).append,true);
+  assert.equal((await last()).live,true);
+  assert.equal(await page.textContent("#timer"),"00:00:04");
+  await event({event:"listening",offset:4.5});
+  await event({event:"text",segments:[{...second,text:"Ollu",partial:true}]});
+  await event({event:"text",segments:[second]});
+  await event({event:"meter",elapsed:6.5,peak:.4});
+  await click("#start");
+  // The new playback clock may arrive before the job completion event.
+  await event({event:"playback",playing:false,position:0,duration:6.5,source:2});
+  await event({event:"done",source:2});
+  const joined=[first,{...second,speaker:2}];
+  assert.deepEqual(await initial(),{source:2,segments:joined,savedAudio:false,savedText:false});
+  assert.equal(await page.textContent("#timer"),"00:00:06");
+  await command("export-srt");
+  const srt=(await last()).text;
+  assert.equal(srt.split(" --> ").length,3);
+  assert.ok(srt.includes("Speaker 1: "+first.text));
+  assert.ok(srt.includes("00:00:04,750 --> 00:00:06,250\nSpeaker 2: "+second.text));
+  await event({event:"saveResult",status:"saved"});
+  await command("saveRecording");
+  assert.equal((await last()).cmd,"saveRecording");
+  await event({event:"saveResult",status:"saved"});
+  await page.setViewportSize({width:815,height:590});
+  for(const lang of ["se","nb","nn","en"]){
+    await page.selectOption("#language",lang);
+    await click("#start");
+    assert.equal(await page.isVisible("#protect"),false);
+    assert.ok(await page.locator("#append").evaluate(el=>el.clientWidth>=el.scrollWidth && !!el.textContent));
+    await cancel();
+  }
+  // With both files saved, failure and empty takes must restore the prior
+  // timeline and both save flags. The menu shortcut bypasses replacement.
+  for(const failed of [true,false]){
+    await command("continueRecording");
+    assert.equal((await last()).append,true);
+    await event({event:"listening",offset:6.5});
+    if(failed){
+      await event({event:"text",segments:[{...second,start:7,end:8}]});
+      await event({event:"meter",elapsed:8.25,peak:.5});
+      await event({event:"error",key:"appendError"});
+    }else{
+      await click("#start");
+      await event({event:"done"});
+    }
+    assert.deepEqual(await initial(),{source:2,segments:joined,savedAudio:true,savedText:true});
+    assert.equal(await page.textContent("#timer"),"00:00:06");
+  }
+  // Appending silence updates the WAV but leaves saved text intact.
+  await command("continueRecording");
+  await event({event:"listening",offset:6.5});
+  await event({event:"text",segments:[]});
+  await click("#pauseRecording");
+  await event({event:"recordingPaused",paused:true});
+  await click("#pauseRecording");
+  await event({event:"resumeFailed"});
+  await event({event:"done",source:3});
+  assert.equal(await page.isVisible("#error"),true);
+  assert.deepEqual(await initial(),{source:3,segments:joined,savedAudio:false,savedText:true});
+  await click("#start");
+  await click("#replace");
+  await page.waitForFunction(()=>busy);
+  assert.equal((await last()).append,false);
+  assert.equal(await page.locator("#text>div").count(),0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log("Passed live pause, resume, append, export, rollback and replacement");
+}
+
 async function preferencesWindow(browser){
   const page=await browser.newPage({viewport:{width:530,height:435}});
   await page.evaluate(()=>{
@@ -383,6 +524,7 @@ async function preferencesWindow(browser){
 (async()=>{
   const browser=await chromium.launch();
   try{
+    await recordingControls(browser);
     await check(browser,1110,740);
     await check(browser,815,590);
     await preferencesWindow(browser);

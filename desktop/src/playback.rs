@@ -593,7 +593,23 @@ mod tests {
             samples.extend(pcm.iter().map(|s| s.to_sample::<i16>()));
             rate = hz;
         }
-        let recording = Source::Recording { rate, samples };
+        // Recreate a stop and continuation in the middle of the fixture.
+        // Export must preserve every sample, even across a fractional second.
+        let (first, second) = samples.split_at(samples.len() / 2);
+        let take = |pcm: &[i16]| Source::Recording {
+            rate,
+            samples: pcm.to_vec(),
+        };
+        let recording = crate::audio::append_recording(&take(first), take(second))?;
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("combined.wav");
+        wav::save(Some(&recording), &path)?;
+        let bytes = fs::read(path)?;
+        assert_eq!(bytes.len(), 44 + samples.len() * 2);
+        assert!(bytes[44..]
+            .chunks_exact(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .eq(samples));
         let mut session = crate::engine(true, false)?;
         let mut result = None;
         transcribe_recording(&recording, &mut session, &AtomicBool::new(false), |event| {
