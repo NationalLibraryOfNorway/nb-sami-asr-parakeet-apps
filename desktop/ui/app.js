@@ -36,8 +36,11 @@ function clock(seconds,millis=false) {
   return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(":")+
     (millis ? ","+String(ms%1000).padStart(3,"0"):"");
 }
-function toast(key){
-  label("toast",key);
+function toast(key,values){
+  if(values){
+    delete $("toast").dataset.i18n;
+    $("toast").textContent=t(key,values);
+  }else label("toast",key);
   $("toast").hidden=false;
   clearTimeout(notifyTimeout);
   notifyTimeout=setTimeout(()=>$("toast").hidden=true,3000);
@@ -59,29 +62,30 @@ function updatePlayer(){
   $("togglePlay").querySelector("use").setAttribute("href","#"+key+"Icon");
   $("togglePlay").title=t(key);
   $("togglePlay").querySelector("span").textContent=t(key);
-  const duration=playback?.duration;
+  const duration=playerDuration();
   $("duration").textContent=duration>0?playerClock(duration):"--:--";
   if(!busy&&recording()&&duration>0)$("timer").textContent=clock(duration);
   $("seek").disabled=!(duration>0);
   $("seek").max=duration || 1;
   if(!scrubbing){
-    const pos=playback?.position || 0;
+    const pos=playerPosition();
     $("elapsed").textContent=playerClock(pos);
     $("seek").value=pos;
     $("seek").setAttribute("aria-valuetext",playerClock(pos));
-    highlight(pos);
+    highlight(playback?.position||0);
   }
 }
 function highlight(pos){
   let index=-1;
   if(!busy && source && playback?.playing && !playback.ended){
-    let low=0, high=segments.length;
+    const {first=0,last=segments.length}=multiple()?files[selectedFile]:{};
+    let low=first, high=last;
     while(low<high){
       const mid=(low+high)>>>1;
       if(segments[mid].start<=pos)low=mid+1;
       else high=mid;
     }
-    if(low && pos<segments[low-1].end)index=low-1;
+    if(low>first && pos<segments[low-1].end)index=low-1;
   }
   if(index===current)return;
   const area=$("text");
@@ -98,10 +102,11 @@ function highlight(pos){
 }
 function listen(from){
   if(!source || busy)return;
+  if(from==null&&playback?.ended&&jointPlayer())return restartPlayback();
   send("play",{from:from??(playback?.ended?0:null)});
 }
 $("togglePlay").onclick=()=>playback?.playing?send("pause"):listen();
-$("restart").onclick=()=>listen(0);
+$("restart").onclick=()=>restartPlayback();
 $("seek").oninput=()=>{
   scrubbing=true;
   const value=playerClock(+$("seek").value);
@@ -110,26 +115,26 @@ $("seek").oninput=()=>{
 };
 $("seek").onchange=()=>{
   scrubbing=false;
-  send("seek",{seconds:+$("seek").value});
+  seekTo(+$("seek").value);
 };
 $("seek").onpointercancel=()=>{scrubbing=false;updatePlayer()};
 function makeJump(row,s){
   row.tabIndex=0;
   row.classList.add("jump");
   row.setAttribute("role","button");
-  row.title=t("playFrom",{time:clock(s.start)});
-  row.onclick=()=>{if(!window.getSelection()?.toString())listen(s.start)};
+  row.title=t("playFrom",{time:clock(displayTime(s))});
+  row.onclick=()=>{if(!window.getSelection()?.toString())listenSegment(s)};
   row.onkeydown=e=>{
     if(e.key==="Enter"||e.key===" "){
       e.preventDefault();
-      if(!e.repeat)listen(s.start);
+      if(!e.repeat)listenSegment(s);
     }
   };
 }
 function controls(){
   updatePlayer();
   $("recorder").hidden=!live&&!repeating;
-  $("choose").hidden=live||repeating;
+  drawQueue();
   $("live").setAttribute("aria-pressed",String(live||repeating));
   $("import").setAttribute("aria-pressed",String(!live&&!repeating));
   for (const id of ["live","import","choose","device","speakers"]) $(id).disabled=busy;
@@ -143,13 +148,12 @@ function controls(){
   pause.querySelector("use").setAttribute("href",paused?"#playIcon":"#pauseIcon");
   pause.querySelector("span").textContent=t(paused?"resume":"pause");
   pause.setAttribute("aria-label",t(paused?"resumeRecording":"pauseRecording"));
-  const title=stopping ? "finishing" : busy ? (live ? "stopShort":"cancel") : (live ? "start":"transcribeFile");
+  const title=stopping ? "finishing" : busy ? (live ? "stopShort":"cancel") : (live ? "start":multiple()?"transcribeAll":"transcribeFile");
   $("start").querySelector("use").setAttribute("href",busy ? "#stop":live ? "#mic":"#file");
   $("start").querySelector("span").textContent=t(title);
   $("filename").textContent=file ? file.name : t("chooseFile");
   if(!file || !busy || live || !$("progress").hasAttribute("value")){
-    const size=file?(file.size/1048576).toLocaleString(language,{minimumFractionDigits:1,maximumFractionDigits:1}):"";
-    $("fileinfo").textContent=file ? t("fileSize",{size}) : t("dropHere");
+    $("fileinfo").textContent=file?fileSize(file):t("dropHere");
   }
   $("formats").hidden=!!file;
   $("change").hidden=!file||busy;
@@ -178,31 +182,43 @@ function chooseMode(isLive){
 }
 function resetEmpty(){
   label("emptytitle","ready");
-  label("emptyinfo",live?"emptyMic":file?"emptySelected":"emptyFile");
+  label("emptyinfo",live?"emptyMic":multiple()?"emptyQueue":file?"emptySelected":"emptyFile");
 }
+let renderedWords=0;
 function render(follow=false){
   hideScore();
   const area=$("text");
   const bottom=area.scrollHeight-area.scrollTop-area.clientHeight<60;
   const showTimes=$("timestamps").checked, showSpeakers=$("speakers").checked;
   const fragment=document.createDocumentFragment();
-  let total=0;
-  for(const s of segments){
+  // A new partial can only revise the current file. Leave earlier transcript
+  // rows in place until the user changes a display option or the job ends.
+  const snapshot=follow&&processing>=0?files[processing]:null;
+  const first=snapshot?.first??0;
+  let total=snapshot?.wordsBefore??0;
+  for(let i=first;i<segments.length;i++){
+    const s=segments[i];
     const row=document.createElement("div");
     if(s.partial)row.className="partial";
+    if(multiple()&&i===files[s.fileIndex].first){
+      const heading=document.createElement("div");
+      heading.className="fileHeading";
+      heading.textContent=fileHeading(s.fileIndex);
+      row.append(heading);
+    }
     const meta=document.createElement("div");
     meta.className="meta";
     if(showTimes){
       const time=document.createElement("time");
-      time.textContent=clock(s.start);
-      time.title=clock(s.start,true)+" – "+clock(s.end,true);
+      time.textContent=clock(displayTime(s));
+      time.title=clock(displayTime(s),true)+" – "+clock(displayTime(s,"end"),true);
       meta.append(time);
       if(source&&!busy)makeJump(row,s);
     }
     if(showSpeakers&&s.speaker){
       const badge=document.createElement("b");
-      badge.dataset.n=s.speaker;
-      badge.textContent=t("speaker",{n:s.speaker});
+      badge.dataset.n=displaySpeaker(s);
+      badge.textContent=t("speaker",{n:displaySpeaker(s)});
       meta.append(badge);
     }
     if(meta.childElementCount) row.append(meta);
@@ -214,7 +230,11 @@ function render(follow=false){
     fragment.append(row);
   }
   current=-1;
-  area.replaceChildren(fragment);
+  renderedWords=total;
+  if(first){
+    while(area.childElementCount>first)area.lastElementChild.remove();
+    area.append(fragment);
+  }else area.replaceChildren(fragment);
   if(!$("findBar").hidden) search(false);
   area.hidden=!segments.length;
   $("empty").hidden=!!segments.length;
@@ -223,15 +243,17 @@ function render(follow=false){
   $("count").textContent=t(total===1?"word":"words",{n:total});
   exportControls();
 }
-function formatTranscript(format){
+function formatTranscript(format,rows=segments){
+  const includeNames=multiple()&&rows===segments;
+  if(continuous())rows=rows.map(s=>({...s,start:displayTime(s),end:displayTime(s,"end"),speaker:displaySpeaker(s)}));
   const label=s=>$("speakers").checked&&s.speaker?t("speaker",{n:s.speaker})+": ":"";
-  if(format==="json")return JSON.stringify(segments.map(s=>({
+  if(format==="json")return JSON.stringify(rows.map(s=>({
     start:+s.start.toFixed(3),end:+s.end.toFixed(3),...($("speakers").checked&&s.speaker?{speaker:s.speaker}:{}),text:s.text,partial:s.partial
   })),null,2);
   if(format==="srt"||format==="vtt"){
     const vtt=format==="vtt";
     const stamp=seconds=>clock(seconds,true).replace(",",vtt?".":",");
-    const cues=segments.map((s,i)=>{
+    const cues=rows.map((s,i)=>{
       const timing=stamp(s.start)+" --> "+stamp(Math.max(s.end,s.start+.08));
       let text=(label(s)+s.text).replace(/\s*\r?\n\s*/g," ").trim();
       if(vtt)text=text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -239,7 +261,11 @@ function formatTranscript(format){
     });
     return (vtt?"WEBVTT\n\n":"")+cues.join("\n\n")+"\n";
   }
-  return segments.map(s=>($("timestamps").checked?"["+clock(s.start)+"] ":"")+label(s)+s.text).join("\n");
+  return rows.map((s,i)=>{
+    const heading=includeNames&&s.fileIndex!==rows[i-1]?.fileIndex?
+      (i?"\n":"")+fileHeading(s.fileIndex)+"\n":"";
+    return heading+($("timestamps").checked?"["+clock(s.start)+"] ":"")+label(s)+s.text;
+  }).join("\n");
 }
 function menu(open){
   $("menu").hidden=!open;
@@ -266,7 +292,8 @@ function begin(repeat=false,append=false){
     speakerOffset:segments.reduce((n,s)=>Math.max(n,s.speaker||0),0),
     labels:$("speakers").checked
   }:null;
-  if(live&&!append){file=null;savedAudio=true;setSource(null)}
+  resetTimings();
+  if(live&&!append){clearQueue();savedAudio=true;setSource(null)}
   else if(playback)playback={...playback,playing:false,position:0,ended:false};
   stopping=false;
   usedSpeakers=diarize||(append&&usedSpeakers);
@@ -292,6 +319,7 @@ function finish(message,completedTake=false){
   continuation=null;
   const cancelled=stopping&&!live;
   if(repeating){live=true;repeating=false;}
+  processing=-1;
   busy=false;
   micState="idle";
   stopping=false;
@@ -300,6 +328,7 @@ function finish(message,completedTake=false){
   label("status",message?"recordingStopped":live?"recordingEnded":"readyRecord");
   label("state",message?"stopped":cancelled?"cancelled":"complete");
   controls();render();
+  if(multiple()&&selectedFile!==0&&!message&&!cancelled)preview(0,0,false);
   if(message){
     label("errorMessage",message.key);
     $("detail").textContent=message.detail||"";
@@ -339,17 +368,23 @@ function receiveEvent(msg){
       closeFind();
       savedText=savedAudio=true;
       segments=[];
-      file=msg;
-      setSource(msg.source);
       label("state","");
-      chooseMode(false);
+      acceptSelection(msg);
       render();
       break;
+    case "preview":
+      selectPreview(msg);
+      focusFile(selectedFile);
+      break;
+    case "fileStart":startFile(msg.index);break;
+    case "fileEnd":endFile(msg.index,msg.duration);break;
     case "playback":
       if(msg.source!==source){
         if(!pendingClock||msg.source>=pendingClock.source)pendingClock=msg;
         break;
       }
+      if(playback?.playing&&msg.ended&&!msg.error&&jointPlayer()&&selectedFile+1<files.length)
+        preview(selectedFile+1,0,true);
       playback=msg;
       updatePlayer();
       if(msg.error)toast("playbackError");
@@ -394,12 +429,15 @@ function receiveEvent(msg){
       if(stopping)break;
       if(msg.total)$("progress").value=Math.min(msg.pos/msg.total,1);
       $("fileinfo").textContent=clock(msg.pos)+(msg.total?" / "+clock(msg.total):"");
+      if(processing>=0)$("queue").children[processing].querySelector("small").textContent=
+        playerClock(msg.pos)+(msg.total?" / "+playerClock(msg.total):"");
       label("state","transcribing");
       break;
     case "text":
-      // Each live update replaces just this take's provisional words. Speaker
-      // numbers are local to each recognizer, so don't reuse earlier identities.
-      if(continuation){
+      if(processing>=0)updateFile(msg.segments);
+      else if(continuation){
+        // Each live update replaces just this take's provisional words.
+        // Speaker numbers are local to each recognizer.
         const {speakerOffset}=continuation;
         segments=continuation.segments.concat(msg.segments.map(s=>
           s.speaker?{...s,speaker:s.speaker+speakerOffset}:s));
@@ -416,7 +454,11 @@ function receiveEvent(msg){
       if(deferredClose){const id=deferredClose;deferredClose=null;requestClose(id);}
       break;
     case "error":deferredClose=null;finish(msg);break;
-    case "toast":toast(msg.key);break;
+    case "toast":
+      if(msg.command==="arrange")arranging=null;
+      if(msg.command==="preview")previewPending=false;
+      toast(msg.key);
+      break;
   }
 };
 // An explicit system-default selection also wins over a late device list.
@@ -463,6 +505,7 @@ $("clear").onclick=()=>confirmDiscard("clear",()=>{
   closeFind();
   savedText=savedAudio=true;
   send("clear");
+  resetTimings();
   setSource(file?.source??null);
   segments=[];
   $("speakers").checked=diarize;

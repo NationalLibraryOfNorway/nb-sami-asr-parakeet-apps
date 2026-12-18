@@ -3,6 +3,8 @@
     windows_subsystem = "windows"
 )]
 mod audio;
+mod batch;
+mod batch_save;
 mod language;
 mod links;
 mod menus;
@@ -95,9 +97,21 @@ enum Action {
     SetLanguage {
         language: String,
     },
-    Choose,
+    Choose {
+        #[serde(default)]
+        add: bool,
+    },
     AcceptFile {
         accept: bool,
+    },
+    Arrange {
+        order: Vec<usize>,
+    },
+    Preview {
+        index: usize,
+        from: Option<f64>,
+        #[serde(default)]
+        play: bool,
     },
     Play {
         from: Option<f64>,
@@ -127,13 +141,17 @@ enum Action {
         text: String,
         format: String,
     },
+    SaveBatch {
+        parts: Vec<String>,
+        format: String,
+    },
 }
 #[derive(Debug)]
 enum Message {
     Command(Action),
     Menu(String),
     Inputs(Vec<String>),
-    File(PathBuf),
+    Files(Vec<PathBuf>),
     Ui(Value),
     Done(Result<Option<playback::Source>, JobFailure>),
 }
@@ -153,7 +171,7 @@ struct JobControl {
 }
 
 enum Input {
-    File(PathBuf),
+    Files(Vec<PathBuf>),
     Replay(Arc<playback::Source>),
     Microphone {
         device: Option<String>,
@@ -203,13 +221,12 @@ fn job(
     speakers: bool,
     control: JobControl,
 ) -> Result<Option<playback::Source>, JobFailure> {
-    let mut session =
-        engine(speakers, matches!(input, Input::Microphone { .. })).map_err(|error| {
-            JobFailure {
-                key: "modelError",
-                detail: format!("{error:#}"),
-            }
-        })?;
+    let open = |live| {
+        engine(speakers, live).map_err(|error| JobFailure {
+            key: "modelError",
+            detail: format!("{error:#}"),
+        })
+    };
     if control.stop.load(Ordering::Acquire) {
         return Ok(None);
     }
@@ -221,14 +238,19 @@ fn job(
     };
     match input {
         Input::Replay(recording) => {
-            playback::transcribe_recording(&recording, &mut session, &control.stop, emit)
+            playback::transcribe_recording(&recording, &mut open(false)?, &control.stop, emit)
                 .map(|_| None)
                 .map_err(file_error)
         }
-        Input::File(path) => audio::file(&path, &mut session, &control.stop, emit)
-            .map(|_| None)
-            .map_err(file_error),
+        Input::Files(paths) => batch::run(
+            &paths,
+            &control.stop,
+            |path| audio::file(path, &mut open(false)?, &control.stop, emit).map_err(file_error),
+            |event| send(proxy, event),
+        )
+        .map(|()| None),
         Input::Microphone { device, previous } => {
+            let mut session = open(true)?;
             let take = audio::record(
                 device.as_deref(),
                 &mut session,
@@ -264,8 +286,7 @@ struct App {
     settings: settings::Settings,
     inputs: Vec<String>,
     scanning: bool,
-    selection: Option<PathBuf>,
-    pending: Option<PathBuf>,
+    files: batch::Queue,
     player: playback::Player,
     running: Option<JobControl>,
     clipboard: Option<arboard::Clipboard>,
@@ -295,16 +316,19 @@ impl App {
         self.settings.save()
     }
     fn destination(&self, name: &str, ext: &str) -> Result<Option<PathBuf>> {
-        let stem = self
-            .selection
-            .as_ref()
-            .and_then(|path| path.file_stem())
-            .and_then(|os| os.to_str())
-            .unwrap_or(self.language.text(if ext == "wav" {
-                "recordingName"
-            } else {
-                "transcript"
-            }));
+        let fallback = if ext == "wav" {
+            "recordingName"
+        } else {
+            "transcript"
+        };
+        let stem = match self.files.paths() {
+            [] => self.language.text(fallback),
+            [path] => path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(self.language.text(fallback)),
+            _ => self.language.text("batchFolder"),
+        };
         let Some(mut path) = rfd::FileDialog::new()
             .add_filter(name, &[ext])
             .set_file_name(format!("{stem}.{ext}"))
@@ -316,20 +340,26 @@ impl App {
             path.set_extension(ext);
             anyhow::ensure!(!path.exists(), "A file with this extension already exists");
         }
-        anyhow::ensure!(
-            self.selection.as_ref().is_none_or(|audio| !path.exists()
-                || std::fs::canonicalize(audio).ok() != std::fs::canonicalize(&path).ok()),
-            "Choose a destination other than the audio source"
-        );
+        self.files.check_destination(&path)?;
         Ok(Some(path))
     }
-    fn select(&mut self, proxy: &EventLoopProxy<Message>, path: PathBuf) {
-        if self.running.is_none() && self.pending.is_none() && path.is_file() {
-            // Keep the current transcript and its playback source paired until
-            // the user confirms a replacement, including a drag-and-drop.
-            self.pending = Some(path);
-            send(proxy, json!({"event":"offerFile"}));
+    fn select(
+        &mut self,
+        proxy: &EventLoopProxy<Message>,
+        paths: Vec<PathBuf>,
+        add: bool,
+    ) -> Result<()> {
+        if self.running.is_none() {
+            let offer = self.files.offer(paths, add)?;
+            self.player.pause();
+            send(proxy, offer);
         }
+        Ok(())
+    }
+    fn load_selection(&mut self, proxy: &EventLoopProxy<Message>, add: bool) {
+        let file = self.files.current().to_owned();
+        let source = self.player.load(Some(playback::Source::File(file)));
+        send(proxy, self.files.file_event(source, add));
     }
     fn act(&mut self, proxy: &EventLoopProxy<Message>, action: Action) -> Result<()> {
         match action {
@@ -355,8 +385,7 @@ impl App {
             Action::Recent { index } => {
                 if let Some(path) = self.settings.recent.get(index).cloned() {
                     if path.is_file() {
-                        self.player.pause();
-                        self.select(proxy, path);
+                        self.select(proxy, vec![path], false)?;
                     } else {
                         self.settings.recent.remove(index);
                         self.save_settings(proxy)?;
@@ -428,45 +457,86 @@ impl App {
                     json!({"event":"saveResult","kind":ext,"status":if saved {"saved"}else{"cancel"}}),
                 );
             }
-            Action::AcceptFile { accept } => {
-                if let Some(path) = self
-                    .pending
-                    .take()
-                    .filter(|_| accept && self.running.is_none())
-                {
-                    let source = self.player.load(Some(playback::Source::File(path.clone())));
+            Action::SaveBatch { format, parts } => {
+                // After cancellation, save only the processed prefix of the queue.
+                let paths = self
+                    .files
+                    .paths()
+                    .get(..parts.len())
+                    .filter(|paths| !paths.is_empty())
+                    .context("Invalid transcript count")?;
+                anyhow::ensure!(
+                    matches!(format.as_str(), "txt" | "srt" | "vtt" | "json"),
+                    "Unsupported export format"
+                );
+                let parent = rfd::FileDialog::new()
+                    .set_title(self.language.text("batchDestination"))
+                    .pick_folder();
+                if let Some(directory) = parent {
+                    let folder = self.language.text("batchFolder").to_owned();
+                    let sources = paths.to_vec();
+                    let p = proxy.clone();
+                    thread::Builder::new().name("batch-save".into()).spawn(move || {
+                        let event = match batch_save::save(&directory, &sources, &parts, &format, &folder) {
+                            Ok(saved) => json!({"event":"saveResult","kind":format,"status":"saved",
+                                "folder":saved.file_name().unwrap_or_default().to_string_lossy()}),
+                            Err(_) => json!({"event":"saveResult","kind":format,"status":"error","key":"saveError"}),
+                        };
+                        send(&p, event);
+                    })?;
+                } else {
                     send(
                         proxy,
-                        json!({"event":"file","source":source,
-                        "name":path.file_name().unwrap_or_default().to_string_lossy(),
-                        "size":path.metadata().map_or(0,|m|m.len())}),
+                        json!({"event":"saveResult","kind":format,"status":"cancel"}),
                     );
-                    self.settings.remember(&path);
-                    self.selection = Some(path);
+                }
+            }
+            Action::AcceptFile { accept } => {
+                if let Some((add, imported)) = self.files.accept(accept && self.running.is_none()) {
+                    for path in imported.iter().rev() {
+                        self.settings.remember(path);
+                    }
+                    self.load_selection(proxy, add);
                     if self.settings.prefs.remember {
                         self.save_settings(proxy)?;
                     }
                 }
             }
             _ if self.running.is_some() => (),
+            Action::Arrange { order } => {
+                self.files.arrange(&order)?;
+                self.load_selection(proxy, false);
+            }
+            Action::Preview { index, from, play } => {
+                let file = self.files.focus(index)?.to_owned();
+                let source = self.player.load(Some(playback::Source::File(file)));
+                send(
+                    proxy,
+                    json!({"event":"preview","source":source,"index":index}),
+                );
+                if play {
+                    self.player.play(from);
+                } else if let Some(seconds) = from {
+                    self.player.seek(seconds);
+                }
+            }
             Action::Play { from } => self.player.play(from),
             Action::Pause => self.player.pause(),
             Action::Seek { seconds } => self.player.seek(seconds),
             Action::Reset => {
-                self.selection = None;
-                self.pending = None;
+                self.files = batch::Queue::default();
                 self.player.load(None);
             }
             Action::Clear => {
-                if self.selection.is_some() {
+                if !self.files.paths().is_empty() {
                     self.player.stop();
                 } else {
                     self.player.load(None);
                 }
             }
-            Action::Choose => {
+            Action::Choose { add } => {
                 self.player.pause();
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(paths) = rfd::FileDialog::new()
                     .add_filter(
                         self.language.text("audio"),
                         &[
@@ -474,9 +544,9 @@ impl App {
                             "mkv",
                         ],
                     )
-                    .pick_file()
+                    .pick_files()
                 {
-                    self.select(proxy, path);
+                    self.select(proxy, paths, add)?;
                 }
             }
             Action::Start {
@@ -501,15 +571,17 @@ impl App {
                         previous: Some(recording()?),
                     },
                     (false, true, false) => Input::Replay(recording()?),
-                    (false, false, false) => Input::File(
-                        self.selection
-                            .clone()
-                            .context("Select an audio file first")?,
-                    ),
+                    (false, false, false) => {
+                        anyhow::ensure!(
+                            !self.files.paths().is_empty(),
+                            "Select an audio file first"
+                        );
+                        Input::Files(self.files.paths().to_vec())
+                    }
                     _ => anyhow::bail!("Invalid recording mode"),
                 };
                 if live && !append {
-                    self.selection = None;
+                    self.files = batch::Queue::default();
                     self.player.load(None);
                 } else {
                     self.player.stop();
@@ -604,6 +676,7 @@ fn desktop() -> Result<()> {
         .replace("/*CATALOG*/", language::CATALOG)
         .replace("<!--APP_ICON-->", include_str!("../../assets/icon.svg"))
         .replace("/*CSS*/", include_str!("../ui/style.css"))
+        .replace("/*QUEUE*/", include_str!("../ui/queue.js"))
         .replace("/*COMMANDS*/", include_str!("../ui/commands.js"))
         .replace("/*JS*/", include_str!("../ui/app.js"));
     let builder = WebViewBuilder::new()
@@ -630,9 +703,7 @@ fn desktop() -> Result<()> {
                 DragDropEvent::Leave => send(&drop_proxy, json!({"event":"drag","over":false})),
                 DragDropEvent::Drop { paths, .. } => {
                     send(&drop_proxy, json!({"event":"drag","over":false}));
-                    if let Some(path) = paths.into_iter().next() {
-                        let _ = drop_proxy.send_event(Message::File(path));
-                    }
+                    let _ = drop_proxy.send_event(Message::Files(paths));
                 }
                 _ => {}
             }
@@ -662,8 +733,7 @@ fn desktop() -> Result<()> {
         settings: settings::Settings::load(),
         inputs: Vec::new(),
         scanning: false,
-        selection: None,
-        pending: None,
+        files: batch::Queue::default(),
         player: playback::Player::new(move |event| send(&playback_proxy, event)),
         running: None,
         clipboard: None,
@@ -784,13 +854,24 @@ fn desktop() -> Result<()> {
                     let _ = web.zoom(factor.clamp(0.7, 2.));
                 }
                 Message::Command(cmd) => {
+                    let file_command = match cmd {
+                        Action::Choose { .. } => Some("choose"),
+                        Action::Recent { .. } => Some("recent"),
+                        Action::AcceptFile { .. } => Some("acceptFile"),
+                        Action::Arrange { .. } => Some("arrange"),
+                        Action::Preview { .. } => Some("preview"),
+                        _ => None,
+                    };
                     let failure = match cmd {
                         Action::SetLanguage { .. } => "languageError",
                         Action::ApplySettings { .. } | Action::Forget => "settingsError",
-                        Action::Save { .. } | Action::SaveRecording => "saveError",
+                        Action::Save { .. } | Action::SaveRecording | Action::SaveBatch { .. } => {
+                            "saveError"
+                        }
                         Action::Copy { .. } => "copyError",
                         Action::Start { append: true, .. } => "appendError",
                         Action::Start { .. } => "fileError",
+                        _ if file_command.is_some() => "fileError",
                         Action::Browse { .. } => "linkError",
                         _ => "processingError",
                     };
@@ -819,7 +900,8 @@ fn desktop() -> Result<()> {
                         send(
                             &proxy,
                             json!({
-                                "event": event, "key":failure, "status":"error","detail":format!("{e:#}")
+                                "event": event, "key":failure, "status":"error","detail":format!("{e:#}"),
+                                "command":file_command
                             }),
                         );
                         if settings_changed {
@@ -833,7 +915,15 @@ fn desktop() -> Result<()> {
                         }
                     }
                 }
-                Message::File(path) => app.select(&proxy, path),
+                Message::Files(paths) => {
+                    let add = !app.files.paths().is_empty();
+                    if let Err(e) = app.select(&proxy, paths, add) {
+                        send(
+                            &proxy,
+                            json!({"event":"toast","key":"fileError","command":"choose","detail":format!("{e:#}")}),
+                        );
+                    }
+                }
                 Message::Ui(value) => {
                     let _ = web.evaluate_script(&format!("window.receive({value})"));
                 }
@@ -893,6 +983,37 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod recording_tests {
     use super::*;
+
+    #[test]
+    fn file_commands_keep_picker_defaults_and_local_preview_time() -> Result<()> {
+        let decode = |value| serde_json::from_value::<Action>(value);
+        assert!(matches!(
+            decode(json!({"cmd":"choose"}))?,
+            Action::Choose { add: false }
+        ));
+        assert!(matches!(
+            decode(json!({"cmd":"choose","add":true}))?,
+            Action::Choose { add: true }
+        ));
+        assert!(matches!(
+            decode(json!({"cmd":"arrange","order":[2,0]}))?,
+            Action::Arrange { order } if order == [2,0]
+        ));
+        assert!(matches!(
+            decode(json!({"cmd":"preview","index":1,"from":1.25,"play":false}))?,
+            Action::Preview {
+                index: 1,
+                from: Some(1.25),
+                play: false
+            }
+        ));
+        assert!(matches!(
+            decode(json!({"cmd":"saveBatch","format":"srt","parts":["first","second"]}))?,
+            Action::SaveBatch { format, parts } if format == "srt" && parts == ["first","second"]
+        ));
+        Ok(())
+    }
+
     #[test]
     fn continuation_uses_pcm_clock_for_words_and_meter() {
         let input = Input::Microphone {

@@ -45,7 +45,7 @@ function preferences(message){
 }
 function resetSession(){
   send("reset");
-  file=null;
+  clearQueue();
   savedText=savedAudio=true;
   segments=[];
   usedSpeakers=false;
@@ -66,6 +66,7 @@ function save(format,then=()=>{},cancel=()=>{}){
   if(saving){toast("working");cancel();return}
   if(platform)saving={format,then,cancel};
   if(format==="wav")send("saveRecording");
+  else if(multiple()&&!continuous())send("saveBatch",{format,parts:separateTranscripts(format)});
   else send("save",{text:formatTranscript(format),format});
   syncMenus();
 }
@@ -76,7 +77,8 @@ function saved(msg){
   if(msg.status==="saved"){
     if(format==="wav")savedAudio=true;
     else if(!busy)savedText=true;
-    toast("saved");
+    if(msg.folder)toast("batchSaved",{folder:msg.folder});
+    else toast("saved");
     then();
   }else{
     cancel();
@@ -304,6 +306,7 @@ function tree(){
   const fileItems=[
     item("new",t("new"),"CmdOrCtrl+N",ready),
     item("open",t("open"),"CmdOrCtrl+O",ready),
+    item("addFiles",t("addFiles")+"…",null,ready&&!!file),
     group("recent",[
       ...recent.map((path,i)=>item("recent-"+i,path,null,ready)),
       ...(recent.length?[separator]:[]),
@@ -332,6 +335,7 @@ function tree(){
   result.push(group("editMenu",edits));
   result.push(group("viewMenu",[
     item("time",t("showTime"),"CmdOrCtrl+T",true,$("timestamps").checked),
+    item("continuous",t("continuous"),null,multiple(),continuous()),
     item("labels",t("showLabels"),"CmdOrCtrl+Shift+D",!busy&&has&&usedSpeakers,has&&usedSpeakers&&$("speakers").checked),
     item("showConfidence",t("showConfidence"),null,true,$("confidence").checked),
     item("follow",t("follow"),null,true,follow),separator,
@@ -344,7 +348,7 @@ function tree(){
     item("record",t(busy&&live?"stop":"start"),"CmdOrCtrl+R",!saving&&!stopping&&(!busy||live)),
     item("pauseCapture",t(micState==="paused"||micState==="resuming"?"resumeRecording":"pauseRecording"),"CmdOrCtrl+Shift+P",busy&&live&&!stopping&&!$("pauseRecording").disabled),
     item("continueRecording",t("continueRecording"),null,ready&&recording()),
-    item("transcribe",t("transcribeFile"),"CmdOrCtrl+Enter",ready&&!!file),
+    item("transcribe",t(multiple()?"transcribeAll":"transcribeFile"),"CmdOrCtrl+Enter",ready&&!!file),
     item("cancelJob",t("cancelJob"),"Escape",busy&&!live&&!stopping),separator,
     group("microphones",Array.from($("device").options,(option,i)=>
       item("mic-"+i,option.text,null,!busy,option.selected)),t("input"),!busy),
@@ -425,14 +429,15 @@ function updateResult(result){
 }
 function jump(delta){
   const pos=playback?.position??0;
-  let index=segments.findIndex(s=>s.start>pos+.001);
+  let index=segments.findIndex(s=>(s.fileIndex??0)>selectedFile||
+    ((s.fileIndex??0)===selectedFile&&s.start>pos+.001));
   if(index<0)index=segments.length;
   if(delta<0){
     index--;
-    if(index>=0&&pos<segments[index].end)index--;
+    if(index>=0&&(segments[index].fileIndex??0)===selectedFile&&pos<segments[index].end)index--;
   }
   if(index>=segments.length)return;
-  listen(segments[Math.max(0,index)].start);
+  listenSegment(segments[Math.max(0,index)]);
 }
 function command(id){
   // A native accelerator may arrive while a picker or confirmation is opening.
@@ -449,6 +454,8 @@ function command(id){
     case "settings": send("settings");break;
     case "new":confirmDiscard("replace",resetSession);break;
     case "open":send("choose");break;
+    case "addFiles":$("addFiles").click();break;
+    case "continuous":$("continuous").click();break;
     case "forget":send("forget");break;
     case "remember":send("applySettings",{prefs:{...prefs,remember:!prefs.remember},language});break;
     case "save":save(prefs.format);break;
@@ -500,15 +507,15 @@ function command(id){
     }
     case "cancelJob":$("start").click();break;
     case "play":$("togglePlay").click();break;
-    case "restart":listen(0);break;
+    case "restart":restartPlayback();break;
     case "previous":jump(-1);break;
     case "next":jump(1);break;
     case "back":case "ahead":{
-      const seconds=(playback?.position||0)+(id==="ahead"?1:-1)*prefs.skip;
-      send("seek",{seconds:Math.max(0,Math.min(playback?.duration??Infinity,seconds))});
+      const seconds=playerPosition()+(id==="ahead"?1:-1)*prefs.skip;
+      seekTo(Math.max(0,Math.min(playerDuration()??Infinity,seconds)));
       break;
     }
-    case "help":guide(t("help"),["guide1","guide2","confidenceHelp","guide3"].map(k=>t(k)));break;
+    case "help":guide(t("help"),["guide1","queueHelp","guide2","confidenceHelp","guide3"].map(k=>t(k)));break;
     case "shortcuts":shortcuts();break;
     case "supported":guide(t("supported"),["WAV · MP3 · M4A · FLAC · AAC · Ogg · AIFF · CAF · MP4 · MKV",t("formatInfo")]);break;
     case "accuracy":guide(t("accuracy"),[t("modelsInfo")],"accuracy",t("results"));break;

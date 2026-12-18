@@ -210,3 +210,37 @@ kbd{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varian
 @media(max-width:900px){#player{gap:6px}#rate{font-size:12px;width:62px}#restart{padding:5px}#togglePlay{padding-inline:7px}}
 @media(max-width:740px){main{grid-template-columns: minmax(210px,32%) 1fr;padding:10px;gap:10px}.toolbar{flex-wrap:wrap;height:auto;min-height:60px;padding:8px}.toolbar h2{font-size:15px}#player{flex-wrap:wrap}.privacy,.language,.divider{display:none}header{padding-inline:12px}#text{padding:8px}#player time{font-size:11px}}
 @media(max-width:560px){main{display:flex;flex-direction:column;overflow:auto}aside{overflow:visible}.paper{min-height:410px}header h1{font-size:16px}header .locale{width:135px}}
+/* The queue scrolls independently so its controls stay reachable in short windows. */
+#filePanel{display:flex;flex-direction:column;gap:8px;min-width:0}
+#queueTools,#timing{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:10px}
+#queueTools{padding-left:3px}
+#addFiles{padding:5px 8px;gap:4px;color:var(--teal);font-size:13px;background:#edf6f2}
+#addFiles:hover:not(:disabled){background:#deeee9}
+#addFiles svg{width:16px;height:16px}
+#filePanel #choose.selected{height:clamp(182px,calc(100vh - 516px),275px)}
+#queue{max-height:clamp(104px,calc(100vh - 575px),320px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.fileRow{display:flex;align-items:center;border:1px solid var(--edge);border-radius:9px;padding:2px 3px 2px 0}
+.fileRow+.fileRow{margin-top:5px}
+.fileRow.active{border-color:#86bdaf;background:#eff8f5}
+.fileRow button{padding:7px 4px;color:#496460;font-size:13px;line-height:1.3}
+.fileRow button svg{width:16px;height:16px}
+.fileRow button:hover:not(:disabled){background:#dcece6;color:var(--teal)}
+.fileRow button[data-remove]:hover:not(:disabled){background:#fff1ec;color:#ad351e}
+.fileRow button:focus-visible{outline-offset:-2px;outline-width:2px}
+.fileRow button[data-preview]{flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:4px 3px;gap:5px;color:var(--teal)}
+.fileRow button[data-preview]:disabled{opacity:1}
+.fileRow [data-preview] span{min-width:0}
+.fileRow strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:560}
+.fileRow small,#timing small,#exportHint{display:block;color:#546d6b;font-size:12px;line-height:1.3;font-weight:400;margin-top:1px}
+.fileRow small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fileRow .grip{cursor:grab;align-self:stretch;width:19px;flex-shrink:0;touch-action:none;display:grid;place-items:center}
+.fileRow .grip:before{content:"";width:10px;height:15px;background:radial-gradient(circle,#809a96 1.2px,transparent 1.3px) 0 0/5px 5px}
+#queue.locked .grip{cursor:default}
+.fileRow.dragging{opacity:.55}
+.fileRow.dragging .grip{cursor:grabbing}
+.fileRow.above{box-shadow:inset 0 3px var(--teal)}
+.fileRow.below{box-shadow:inset 0 -3px var(--teal)}
+#timing{cursor:pointer;padding:4px 3px 0}
+#timing small{margin-top:3px}
+#exportHint{max-width:215px;padding:6px 12px 9px;border-bottom:1px solid var(--edge);color:var(--teal)}
+#text .fileHeading{font-size:14px;color:var(--teal);font-weight:620;overflow-wrap:anywhere;padding:0 0 7px;margin-bottom:10px;border-bottom:1px solid var(--edge)}

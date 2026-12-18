@@ -10,6 +10,7 @@ const html = read("desktop/ui/index.html")
   .replace("<!--APP_ICON-->", read("assets/icon.svg"))
   .replace("/*CSS*/", read("desktop/ui/style.css"))
   .replace("/*JS*/", read("desktop/ui/app.js"))
+  .replace("/*QUEUE*/", ()=>read("desktop/ui/queue.js"))
   .replace("/*COMMANDS*/", ()=>read("desktop/ui/commands.js"));
 
 async function check(browser,width,height){
@@ -674,6 +675,7 @@ async function preferencesWindow(browser){
   const browser=await chromium.launch();
   try{
     await wordConfidence(browser);
+    await require("./test_desktop_queue.cjs")(browser,html);
     await recordingControls(browser);
     await check(browser,1110,740);
     await check(browser,815,590);

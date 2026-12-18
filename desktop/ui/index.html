@@ -83,7 +83,27 @@
         </div>
         <label class="picker"><svg><use href="#mic"/></svg><select id="device" data-aria="input"><option value=""></option></select><svg><use href="#chevron"/></svg></label>
       </div>
-      <button id="choose" hidden><span class="uploadIcon"><svg><use href="#upload"/></svg></span><strong id="filename"></strong><span id="fileinfo"></span><small id="formats" data-i18n="formats"></small><span id="change" hidden><svg><use href="#switchIcon"/></svg><span data-i18n="changeFile"></span></span><progress hidden id="progress"></progress></button>
+      <div id="filePanel" hidden>
+        <div id="queueTools" hidden>
+          <strong id="queueCount"></strong>
+          <button id="addFiles"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="addFiles"></span></button>
+        </div>
+        <button id="choose" hidden><span class="uploadIcon"><svg><use href="#upload"/></svg></span><strong id="filename"></strong><span id="fileinfo"></span><small id="formats" data-i18n="formats"></small><span id="change" hidden><svg><use href="#switchIcon"/></svg><span data-i18n="changeFile"></span></span><progress hidden id="progress"></progress></button>
+        <div id="queue" role="list" data-aria="audioFile" hidden></div>
+        <template id="fileTemplate">
+          <div class="fileRow" role="listitem">
+            <span class="grip" aria-hidden="true"></span>
+            <button data-preview><svg aria-hidden="true"><use href="#playIcon"/></svg><span><strong></strong><small></small></span></button>
+            <button data-move="up"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
+            <button data-move="down"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></button>
+            <button data-remove><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+          </div>
+        </template>
+        <label id="timing" hidden>
+          <span><strong data-i18n="continuous"></strong><small id="timingHint"></small></span>
+          <input type="checkbox" id="continuous" role="switch">
+        </label>
+      </div>
       <div class="recordControls">
         <button id="pauseRecording" hidden><svg aria-hidden="true"><use href="#pauseIcon"/></svg><span></span></button>
         <button id="start" class="primary"><svg aria-hidden="true"><use href="#mic"/></svg><span></span></button>
@@ -107,7 +127,7 @@
       <h2 data-i18n="transcript"></h2><span class="spacer"></span>
       <button id="copyText" disabled><svg><use href="#copy"/></svg><span data-i18n="copy"></span></button>
       <button id="export" disabled aria-expanded="false"><svg><use href="#down"/></svg><span data-i18n="export"></span><svg><use href="#chevron"/></svg></button>
-      <div id="menu" hidden><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="vtt">WebVTT (.vtt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button>
+      <div id="menu" hidden><small id="exportHint" hidden></small><button data-format="txt"><span data-i18n="plain"></span> (.txt)</button><button data-format="srt"><span data-i18n="subtitles"></span> (.srt)</button><button data-format="vtt">WebVTT (.vtt)</button><button data-format="json"><span data-i18n="segments"></span> (.json)</button>
         <button id="exportAudio" data-format="wav" hidden><span data-i18n="recordingName"></span> (.wav)</button>
       </div>
     </div>
@@ -153,5 +173,6 @@
 <div id="drag" hidden data-i18n="dropFile"></div>
 <script>const catalog = /*CATALOG*/;</script>
 <script>/*JS*/</script>
+<script>/*QUEUE*/</script>
 <script>/*COMMANDS*/</script>
 </body></html>

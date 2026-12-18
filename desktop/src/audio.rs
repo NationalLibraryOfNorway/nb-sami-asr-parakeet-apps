@@ -144,27 +144,49 @@ impl Reader {
     }
 }
 
+// The final duration uses decoded frames, including silence after the last
+// word. A cancelled file has no completion time and is never marked done.
 pub fn file(
     path: &Path,
     engine: &mut Session,
     stop: &AtomicBool,
+    emit: impl FnMut(Update),
+) -> Result<Option<f64>> {
+    decode_file(
+        path,
+        stop,
+        |pcm, rate, finish| engine.feed(pcm, rate, finish),
+        emit,
+    )
+}
+
+fn decode_file(
+    path: &Path,
+    stop: &AtomicBool,
+    mut feed: impl FnMut(&[f32], usize, bool) -> Result<Option<Transcript>>,
     mut emit: impl FnMut(Update),
-) -> Result<()> {
+) -> Result<Option<f64>> {
+    if stop.load(Ordering::Acquire) {
+        return Ok(None);
+    }
     let mut reader = Reader::open(path)?;
     let mut count = 0u64;
     let mut rate = 0;
     let mut last_time = Instant::now();
     loop {
         if stop.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(None);
         }
         let Some((sample_rate, mono)) = reader.next()? else {
             break;
         };
         rate = sample_rate;
         for block in mono.chunks(rate) {
+            if stop.load(Ordering::Acquire) {
+                return Ok(None);
+            }
             count += block.len() as u64;
-            if let Some(t) = engine.feed(block, rate, false)? {
+            if let Some(t) = feed(block, rate, false)? {
                 emit(Update::Text(t))
             }
             if last_time.elapsed().as_millis() > 150 || count == block.len() as u64 {
@@ -176,15 +198,19 @@ pub fn file(
             }
         }
     }
+    if stop.load(Ordering::Acquire) {
+        return Ok(None);
+    }
     ensure!(count > 0, "This file has no audio samples");
-    if let Some(t) = engine.feed(&[], rate, true)? {
+    if let Some(t) = feed(&[], rate, true)? {
         emit(Update::Text(t))
     }
-    emit(Update::FileProgress(
-        count as f64 / rate as f64,
-        Some(count as f64 / rate as f64),
-    ));
-    Ok(())
+    if stop.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let duration = count as f64 / rate as f64;
+    emit(Update::FileProgress(duration, Some(duration)));
+    Ok(Some(duration))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -338,6 +364,53 @@ pub fn record(
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn file_duration_counts_silence_and_excludes_cancelled_files() -> Result<()> {
+        // 0.25 s of signal followed by one second of silence, 16 kHz mono.
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("take.wav");
+        let mut wav = b"RIFF".to_vec();
+        wav.extend(40_036u32.to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend(16_000u32.to_le_bytes());
+        wav.extend(32_000u32.to_le_bytes());
+        wav.extend(b"\x02\0\x10\0data");
+        wav.extend(40_000u32.to_le_bytes());
+        wav.resize(44 + 8000, 0x12);
+        wav.resize(44 + 40_000, 0);
+        std::fs::write(&path, wav)?;
+
+        for cancel in [false, true] {
+            let stop = AtomicBool::new(false);
+            let mut progress = None;
+            let mut finished = false;
+            let duration = decode_file(
+                &path,
+                &stop,
+                |_, rate, finish| {
+                    assert_eq!(rate, 16_000);
+                    assert!(!finished);
+                    finished = finish;
+                    if cancel {
+                        stop.store(true, Ordering::Release);
+                    }
+                    Ok(None)
+                },
+                |update| {
+                    if let Update::FileProgress(pos, total) = update {
+                        progress = Some((pos, total));
+                    }
+                },
+            )?;
+            assert_eq!(finished, !cancel);
+            assert_eq!(duration, (!cancel).then_some(1.25));
+            if !cancel {
+                assert_eq!(progress, Some((1.25, Some(1.25))));
+            }
+        }
+        Ok(())
+    }
 
     // This requires real weights and two speakers. Keep recordings out of Git.
     #[test]

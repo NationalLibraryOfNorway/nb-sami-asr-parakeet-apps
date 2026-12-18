@@ -9,7 +9,7 @@
 
 Sámi Scribe transcribes Northern Sámi from a microphone or audio file. It runs both neural networks locally on the CPU. The desktop app uses Rust, a webview and an embedded interface. The Android and iPhone apps use native controls and the same Rust engine.
 
-The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording, add to it after stopping and [color words by confidence](#word-confidence).
+The [0.4.0 source builds](#menus-and-recording-export-in-040) add native menus, transcript search, adjustable playback and WAV export. You can pause a live recording, add to it after stopping and [color words by confidence](#word-confidence). On desktop, you can [transcribe several files](#transcribe-several-files-on-desktop) with separate or continuous timestamps.
 
 ## Download and install
 
@@ -48,6 +48,27 @@ Ubuntu 24.04 users who prefer an entry in the applications menu can install the 
 ## Menus and recording export in 0.4.0
 
 These features are in the [desktop](#build-the-desktop-app), [Android](android/README.md) and [iPhone](ios/README.md) source builds. The downloads above are for 0.3.1.
+
+### Transcribe several files on desktop
+
+1. Choose **Audio files** or **File → Open Audio Files…** and select one or more recordings. You can also drop files onto the window. **Add files** and subsequent drops append to the list.
+2. Click a file to preview it. Drag the dotted handles or use the arrows to change the order. The **×** removes a file from the list and leaves the original on disk.
+3. Choose **Transcribe all**. The app works through the list in order, on your device. Click a timed segment to hear the right recording.
+
+**Continuous timestamps** starts off for each new list. You can switch it on or off before or after transcription, including from the **View** menu. Changing it updates the times and export options immediately.
+
+| Timing | Playback and export |
+|---|---|
+| **Off** (default) | Each recording starts at zero. Choose a destination folder and the app creates a new **Transcripts** folder with numbered files in queue order, such as **01-interview.srt**. |
+| **On** | Each recording starts at the end of the previous one, including all silence. After transcription you can play and seek across the entire list and export one combined TXT, SRT, WebVTT or JSON file. |
+
+| Arrange the recordings | Follow playback on one timeline |
+|:---:|:---:|
+| [![Three recordings with reorder controls and continuous timestamps off](assets/screenshots/desktop-queue.png)](assets/screenshots/desktop-queue.png) | [![Continuous playback in the third file with the active segment highlighted](assets/screenshots/desktop-continuous.png)](assets/screenshots/desktop-continuous.png) |
+
+In this example, the first recording and a silent clip together last 12.35 seconds. The third recording’s first subtitle moves from **00:00:00.240** to **00:00:12.590**. Speaker analysis runs independently for each recording. Combined transcripts give each file new speaker numbers, even if the same person returns.
+
+**Cancel** stops the queue. You can still export completed transcripts and any words already available from the current file. Separate exports include empty results for completed silent files and skip recordings the app never reached.
 
 ### Pause or add to a recording
 
@@ -98,7 +119,7 @@ The recording and the transcript are separate files. If you start over with unsa
 | New transcription / Open audio | ⌘N / ⌘O | Ctrl+N / Ctrl+O |
 | Start or stop the microphone | ⌘R | Ctrl+R |
 | Pause or resume recording | ⇧⌘P | Ctrl+Shift+P |
-| Transcribe the selected file / Cancel | ⌘Return / Esc | Ctrl+Enter / Esc |
+| Transcribe selected files / Cancel | ⌘Return / Esc | Ctrl+Enter / Esc |
 | Transcribe the current audio again | ⇧⌘R | Ctrl+Shift+R |
 | Save transcript / Choose export format | ⌘S / ⇧⌘E | Ctrl+S / Ctrl+Shift+E |
 | Find / Next match / Previous match | ⌘F / ⌘G / ⇧⌘G | Ctrl+F / Ctrl+G / Ctrl+Shift+G |
@@ -152,7 +173,7 @@ All three apps transcribed two [Northern Sámi recordings](https://huggingface.c
 ## Use the apps
 
 1. Enable **Speaker labels** (**Speakers** on Android) before starting if you want to separate speakers. Nemotron assigns anonymous numbers within one recording. The same number in another recording can refer to a different person.
-2. For a recording, choose **Audio file** on desktop, **Import audio** on Android or **Import** on iPhone. Desktop also accepts drag and drop. Press **Play** to check the audio. You can seek, pause or choose a different file before selecting **Transcribe**. [Desktop preview](assets/screenshots/preview.png) · [Android preview](assets/screenshots/android-preview.png) · [iPhone preview](assets/screenshots/iphone-preview.png)
+2. For a recording, choose **Audio files** on desktop, **Import audio** on Android or **Import** on iPhone. Desktop also accepts drag and drop and [multiple recordings](#transcribe-several-files-on-desktop). Press **Play** to check the audio. You can seek, pause or choose a different file before selecting **Transcribe**. [Desktop preview](assets/screenshots/preview.png) · [Android preview](assets/screenshots/android-preview.png) · [iPhone preview](assets/screenshots/iphone-preview.png)
 3. For live speech, choose **Live mic → Start recording** on desktop or **Record** on mobile. Allow microphone access and keep the app in the foreground. Interim words may change. Use [Pause and Resume](#pause-or-add-to-a-recording) for breaks. Press **Stop** to finish processing the last words. [Paused on Android](assets/screenshots/android-paused.png) · [Paused on iPhone](assets/screenshots/iphone-paused.png)
 
 ### Listen and follow the transcript
@@ -231,7 +252,7 @@ Use a 15–30 second recording with two distinct, successive speakers to exercis
 SAMI_TEST_AUDIO=/absolute/path/to/two-speakers.wav cargo test --locked --release -p sami-scribe two_speaker_recording -- --ignored
 ```
 
-To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including confidence colors and hover scores, search across colored words, score-free exports, pause and resume, stopping while paused, continuation, recovery from a failed take, source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
+To exercise an output device with one second of synthetic silence, run `cargo test --locked --release -p sami-scribe silent_output -- --ignored`. With Node, Playwright and its Chromium browser installed, `node scripts/test_desktop_ui.cjs` checks the desktop page with simulated native events, including queue order, separate and continuous timing across silent files, batch exports, confidence colors and hover scores, search across colored words, score-free exports, pause and resume, stopping while paused, continuation, recovery from a failed take, source replacement, seeking, highlighting, all three desktop menu layouts, multilingual settings, search, transcript and WAV export, and recovery after a failed or cancelled save.
 
 On macOS and Linux, the desktop executable can also emit final JSON on standard output. Add `--live` to replay the file through the microphone processing mode without pacing it in real time.
 
