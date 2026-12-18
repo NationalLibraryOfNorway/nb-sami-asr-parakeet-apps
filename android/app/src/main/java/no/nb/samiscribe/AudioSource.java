@@ -27,14 +27,39 @@ final class AudioSource {
         void level(float peak, double seconds);
     }
 
+    interface Microphone {
+        void start() throws AudioProblem;
+        int read(short[] buffer, int offset);
+        void pause();
+        void release();
+    }
+
     private static final int RATE = 16000;
     private static final int BLOCK = RATE / 10;
     private final AtomicBoolean stopped = new AtomicBoolean();
     private final Sink sink;
+    private volatile boolean paused;
+    private volatile int pauseCount;
 
     AudioSource(Sink sink) { this.sink = sink; }
-    void stop() { stopped.set(true); }
+    synchronized void stop() {
+        stopped.set(true);
+        notifyAll();
+    }
     boolean isStopped() { return stopped.get(); }
+    boolean isPaused() { return paused; }
+
+    synchronized void setPaused(boolean value) {
+        if (stopped.get() || paused == value) return;
+        paused = value;
+        if (paused) ++pauseCount;
+        notifyAll();
+    }
+
+    private synchronized int awaitResume() throws InterruptedException {
+        while (paused && !stopped.get()) wait();
+        return pauseCount;
+    }
 
     @SuppressLint("MissingPermission") // The activity requests RECORD_AUDIO before starting this worker.
     int microphone(AudioDeviceInfo preferred) throws Exception {
@@ -55,7 +80,27 @@ final class AudioSource {
             throw new AudioProblem(R.string.mic_unavailable);
         }
 
-        // Reading must not pause while a model is running. Bound the backlog to 30 s.
+        return capture(new Microphone() {
+            @Override public void start() throws AudioProblem {
+                mic.startRecording();
+                if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw new AudioProblem(R.string.mic_busy);
+                }
+            }
+            @Override public int read(short[] buffer, int offset) {
+                // Short device reads bound pause latency without increasing the
+                // frequency of JNI, waveform or disk updates.
+                int count = Math.min(RATE / 100, buffer.length - offset);
+                return mic.read(buffer, offset, count, AudioRecord.READ_BLOCKING);
+            }
+            @Override public void pause() { mic.stop(); }
+            @Override public void release() { mic.release(); }
+        });
+    }
+
+    // Keep the recognizer and its bounded queue alive across pauses. Stop the
+    // device itself, so neither samples nor elapsed time accumulate during a pause.
+    int capture(Microphone mic) throws Exception {
         var queue = new ArrayBlockingQueue<float[]>(300);
         var problem = new AtomicReference<Exception>();
         Thread capture = new Thread(() -> {
@@ -63,24 +108,32 @@ final class AudioSource {
             try {
                 short[] buffer = new short[BLOCK];
                 long total = 0;
-                mic.startRecording();
-                if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                    throw new AudioProblem(R.string.mic_busy);
-                }
                 while (!stopped.get()) {
-                    int n = mic.read(buffer, 0, BLOCK, AudioRecord.READ_BLOCKING);
-                    if (n <= 0) throw new AudioProblem(R.string.mic_interrupted);
-                    float[] block = new float[n];
-                    float peak = 0;
-                    for (int i = 0; i < n; ++i) {
-                        block[i] = buffer[i] / 32768f;
-                        peak = Math.max(peak, Math.abs(block[i]));
+                    int take = awaitResume();
+                    if (stopped.get()) break;
+                    mic.start();
+                    while (!stopped.get() && take == pauseCount) {
+                        int n = 0;
+                        while (n < buffer.length && !stopped.get() && take == pauseCount) {
+                            int count = mic.read(buffer, n);
+                            // Discard only the read spanning the boundary. Keep
+                            // earlier samples even if Resume was already pressed.
+                            if (take != pauseCount || stopped.get()) break;
+                            if (count <= 0) throw new AudioProblem(R.string.mic_interrupted);
+                            n += count;
+                        }
+                        if (n == 0) break;
+                        float[] block = new float[n];
+                        float peak = 0;
+                        for (int i = 0; i < n; ++i) {
+                            block[i] = buffer[i] / 32768f;
+                            peak = Math.max(peak, Math.abs(block[i]));
+                        }
+                        if (!queue.offer(block)) throw new AudioProblem(R.string.too_slow);
+                        total += n;
+                        sink.level(peak, total / (double) RATE);
                     }
-                    if (!queue.offer(block)) {
-                        throw new AudioProblem(R.string.too_slow);
-                    }
-                    total += n;
-                    sink.level(peak, total / (double) RATE);
+                    mic.pause();
                 }
             } catch (Exception e) {
                 problem.set(e);
@@ -111,7 +164,7 @@ final class AudioSource {
             }
             if (problem.get() != null) throw problem.get();
         } finally {
-            stopped.set(true);
+            stop();
             capture.join();
         }
         return RATE;

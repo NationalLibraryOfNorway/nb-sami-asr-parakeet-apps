@@ -102,6 +102,9 @@
         <Button android:id="@+id/record" style="@style/MainButton" android:text="@string/record"
             android:background="@drawable/primary" android:textColor="#FFFFFF"
             android:drawableStart="@drawable/record"/>
+        <Button android:id="@+id/pause_recording" style="@style/MainButton" android:text="@string/pause"
+            android:layout_marginStart="10dp" android:background="@drawable/secondary"
+            android:textColor="@color/teal" android:drawableStart="@drawable/pause" android:visibility="gone"/>
         <Button android:id="@+id/file" style="@style/MainButton" android:text="@string/import_file"
             android:layout_marginStart="10dp" android:background="@drawable/secondary"
             android:textColor="@color/teal" android:drawableStart="@drawable/folder"/>

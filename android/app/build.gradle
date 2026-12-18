@@ -103,6 +103,10 @@ if (System.getenv('SAMI_TEST_AUDIO')) {
     }
     android.sourceSets.androidTest.assets.srcDir fixture
     tasks.configureEach {
-        if (name.endsWith('AndroidTestAssets') && name.startsWith('merge')) dependsOn(stageTestAudio)
+        if ((name.startsWith('merge') && name.endsWith('AndroidTestAssets')) ||
+                name.endsWith('AndroidTestLintModel') ||
+                (name.startsWith('lintAnalyze') && name.endsWith('AndroidTest'))) {
+            dependsOn(stageTestAudio)
+        }
     }
 }

@@ -14,6 +14,13 @@
     <string name="share">Juoge</string>
     <string name="record">Bádde</string>
     <string name="import_file">Raba fiilla</string>
+    <string name="resume_recording">Joatkke</string>
+    <string name="paused">Bádden lea gaskaboddosaččat bissehuvvon</string>
+    <string name="pause_hint">Vállje «Joatkke» jus háliidat báddet eanet dahje «Bisset báddema» jus háliidat guldalit.</string>
+    <string name="continue_recording">Joatkke báddema</string>
+    <string name="new_recording">Álggat ođđa báddema</string>
+    <string name="continue_failed">Ii sáhttán guhkidit báddema. Dárkkis vurkenlanja ja geahččal ođđasit.</string>
+    <string name="kept_recording">Ođđa jietna ii lasihuvvon. Ovddit bádden ja teaksta leat rievdatkeahttá.</string>
     <string name="stop">Bisset báddema</string>
     <string name="cancel">Šluhtte</string>
     <string name="close">Gidde</string>
@@ -92,7 +99,7 @@
     <string name="skip_interval">Gaskka guhkkodat</string>
     <string name="help">Veahkki</string>
     <string name="quick_start">Ná geavahat Sámi Scribe</string>
-    <string name="instructions">Vállje «Bádde» dahje «Raba fiilla». Geahččal WAV, MP3 dahje M4A. Vállje «Hállit» ovdal go álggát.\n\nDeaddil oasi mas lea áigemearka, vai sáhtát guldalit. «Čuojaheapmi» fállá vejolašvuođa rievdadit leavttu ja njuiket. Oza teavsttas, vai oainnát deaivamiid.\n\nVurke teavstta viežžanikovnna bokte. Vurke mikrofovdnabáddema sierra WAV-fiilan ovdal go guođát appa.</string>
+    <string name="instructions">Vállje «Bádde» dahje «Raba fiilla». Geahččal WAV, MP3 dahje M4A. Vállje «Hállit» ovdal go álggát.\n\nSáhtát bisset báddema gaskkal ja joatkit almmá go šaddá jaskat boddu. Maŋŋá go leat bissehan báddema, vállje «Bádde» ja «Joatkke báddema». Hállit ožžot ođđa nummariid. Vállje «Čále ođđasit» jus háliidat buohtastahttit hálliid olles báddemis.\n\nDeaddil oasi mas lea áigemearka, vai sáhtát guldalit. «Čuojaheapmi» fállá vejolašvuođa rievdadit leavttu ja njuiket. Oza teavsttas, vai oainnát deaivamiid.\n\nVurke teavstta viežžanikovnna bokte. Vurke mikrofovdnabáddema sierra WAV-fiilan ovdal go guođát appa.</string>
     <string name="accuracy">Modeallat ja dárkilvuohta ↗</string>
     <string name="updates">Geahča ođasmahtimiid ↗</string>
     <string name="report">Dieđit meattáhusa ↗</string>

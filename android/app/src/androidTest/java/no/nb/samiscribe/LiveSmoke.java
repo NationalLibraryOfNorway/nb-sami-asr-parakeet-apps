@@ -9,15 +9,21 @@ import android.os.SystemClock;
 
 import org.json.JSONArray;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.RandomAccessFile;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 /** Device test that streams a known speech file without accessing a microphone. */
 public final class LiveSmoke extends Instrumentation {
@@ -36,6 +42,8 @@ public final class LiveSmoke extends Instrumentation {
         File clip = new File(getTargetContext().getCacheDir(), "test.audio");
         try (InputStream input = getContext().getAssets().open("fixture.audio")) {
             Files.copy(input, clip.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            checkPause();
+            checkContinuation();
             result.putString("result", transcribe(clip));
             finish(Activity.RESULT_OK, result);
         } catch (Throwable problem) {
@@ -44,6 +52,93 @@ public final class LiveSmoke extends Instrumentation {
         } finally {
             clip.delete();
         }
+    }
+
+    private void checkPause() throws Exception {
+        // Interrupt reads 2 and 4 with Pause, then resume once and stop while
+        // paused. No sample from the paused intervals can reach the recognizer.
+        var first = new CountDownLatch(1);
+        var second = new CountDownLatch(1);
+        var pcm = new java.util.ArrayList<Integer>();
+        double[] elapsed = {0};
+        var source = new AudioSource(new AudioSource.Sink() {
+            @Override public void level(float peak, double seconds) { elapsed[0] = seconds; }
+            @Override public void samples(float[] block, int rate) {
+                for (float sample : block) pcm.add(Math.round(sample * 32768));
+            }
+        });
+        var mic = new AudioSource.Microphone() {
+            int calls, starts;
+            boolean released;
+            @Override public void start() { ++starts; }
+            @Override public int read(short[] data, int offset) {
+                data[offset] = (short) ++calls;
+                if (calls == 2 || calls == 4) source.setPaused(true);
+                if (calls > 4) source.stop();
+                return 1;
+            }
+            @Override public void pause() { (starts == 1 ? first : second).countDown(); }
+            @Override public void release() { released = true; }
+        };
+        var run = new FutureTask<>(() -> source.capture(mic));
+        new Thread(run).start();
+        try {
+            if (!first.await(5, TimeUnit.SECONDS) || !source.isPaused()) throw new AssertionError("Pause failed");
+            source.setPaused(false);
+            if (!second.await(5, TimeUnit.SECONDS) || !source.isPaused()) throw new AssertionError("Resume failed");
+        } finally {
+            source.stop();
+        }
+        int rate = run.get(5, TimeUnit.SECONDS);
+        if (mic.starts != 2 || !mic.released || elapsed[0] != 2.0 / rate || !pcm.equals(java.util.Arrays.asList(1, 3))) {
+            throw new AssertionError("Pause altered the recording or clock");
+        }
+    }
+
+    private void checkContinuation() throws Exception {
+        var cache = getTargetContext().getCacheDir();
+        try (var original = new LiveAudio(cache)) {
+            original.append(new float[]{.5f, -.5f, 0}, 16000);
+            original.finish();
+            byte[] before = wav(original);
+            if (original.copyForContinuation(cache, () -> true) != null) {
+                throw new AssertionError("Cancelled copy returned a partial WAV");
+            }
+            try (var staged = original.copyForContinuation(cache, () -> false)) {
+                staged.append(new float[]{.25f, -.25f}, 16000);
+                staged.finish();
+                var bytes = ByteBuffer.wrap(wav(staged)).order(ByteOrder.LITTLE_ENDIAN);
+                if (bytes.remaining() != 54 || bytes.getInt(40) != 10 || staged.seconds() != 5.0 / 16000) {
+                    throw new AssertionError("Wrong appended WAV length");
+                }
+                bytes.position(44);
+                for (int sample : new int[]{16384, -16384, 0, 8192, -8192}) {
+                    if (bytes.getShort() != sample) throw new AssertionError("Wrong appended PCM");
+                }
+            }
+            try (var failed = original.copyForContinuation(cache, () -> false)) {
+                if (failed.append(new float[]{1}, 8000)) throw new AssertionError("Mixed sample rates");
+            }
+            if (!java.util.Arrays.equals(before, wav(original))) throw new AssertionError("Rollback changed WAV");
+        }
+        // Include trailing silence and a non-integral millisecond boundary.
+        double offset = 393598 / 16000.;
+        var previous = new JSONArray("[{start:1,end:20,text:'old',speaker:2}]");
+        var update = new JSONArray("[{start:1,end:3,text:'new',speaker:1,partial:true}]");
+        var result = Transcript.continued(previous, update, offset, Transcript.highestSpeaker(previous));
+        var last = result.getJSONObject(1);
+        if (result.length() != 2 || last.getDouble("start") != offset + 1 || last.getDouble("end") != offset + 3
+                || last.getInt("speaker") != 3 || !last.getBoolean("partial")
+                || previous.length() != 1 || update.getJSONObject(0).getDouble("start") != 1
+                || Transcript.continued(previous, new JSONArray(), offset, 2).length() != 1) {
+            throw new AssertionError("Continuation shifted old text or reused a speaker");
+        }
+    }
+
+    private static byte[] wav(LiveAudio audio) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        audio.export(bytes);
+        return bytes.toByteArray();
     }
 
     private String transcribe(File clip) throws Exception {

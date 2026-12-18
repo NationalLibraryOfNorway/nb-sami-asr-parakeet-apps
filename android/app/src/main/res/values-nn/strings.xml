@@ -14,6 +14,13 @@
     <string name="share">Del</string>
     <string name="record">Ta opp</string>
     <string name="import_file">Importer lyd</string>
+    <string name="resume_recording">Hald fram</string>
+    <string name="paused">Opptak sett på pause</string>
+    <string name="pause_hint">Trykk på «Hald fram» for å ta opp meir eller «Stopp opptak» for å lytte.</string>
+    <string name="continue_recording">Hald fram med opptaket</string>
+    <string name="new_recording">Start eit nytt opptak</string>
+    <string name="continue_failed">Klarte ikkje å forlengje opptaket. Sjekk ledig lagringsplass og prøv igjen.</string>
+    <string name="kept_recording">Ingen ny lyd blei lagd til. Det tidlegare opptaket og transkripsjonen er uendra.</string>
     <string name="stop">Stopp opptak</string>
     <string name="cancel">Avbryt import</string>
     <string name="close">Lukk</string>
@@ -92,7 +99,7 @@
     <string name="skip_interval">Hoppintervall</string>
     <string name="help">Hjelp</string>
     <string name="quick_start">Slik brukar du Sámi Scribe</string>
-    <string name="instructions">Vel «Ta opp» eller importer ei lydfil. Prøv WAV, MP3 eller M4A. Slå på Talarar før du byrjar.\n\nTrykk på eit segment med tidsstempel for å lytte. Under Avspeling kan du endre farten og hoppe. Søk i transkripsjonen for å markere treff.\n\nLagre teksten med nedlastingsikonet. Lagre mikrofonopptak separat som WAV før du forlèt appen.</string>
+    <string name="instructions">Vel «Ta opp» eller importer ei lydfil. Prøv WAV, MP3 eller M4A. Slå på Talarar før du byrjar.\n\nSet opptaket på pause og hald fram utan å leggje til stille. Etter ein stopp kan du velje «Ta opp» og så «Hald fram med opptaket». Talarar får nye nummer etter ein stopp. Vel «Transkriber på nytt» for å samanlikne talarar i heile opptaket.\n\nTrykk på eit segment med tidsstempel for å lytte. Under Avspeling kan du endre farten og hoppe. Søk i transkripsjonen for å markere treff.\n\nLagre teksten med nedlastingsikonet. Lagre mikrofonopptak separat som WAV før du forlèt appen.</string>
     <string name="accuracy">Modellar og presisjon ↗</string>
     <string name="updates">Sjå etter oppdateringar ↗</string>
     <string name="report">Meld frå om feil ↗</string>

@@ -67,10 +67,33 @@ adb install -r SamiScribe-0.3.1-Android.apk
   Android frees the audio when the session is replaced or the app closes.
   If storage runs out, transcription can continue without replay.
 
-## Android 0.4.0 menu
+## Recording and menus in Android 0.4.0
 
 These options are available when building the 0.4.0 source. The signed 0.3.1
 download above still uses the **info** button for credits.
+
+### Pause and continue a recording
+
+* During live transcription, tap **Pause** to turn off microphone capture.
+  **Resume** continues the same session. The timer, saved audio and timestamps
+  exclude the pause. The app can finish processing speech recorded before
+  you paused. Tap **Stop recording** at any time, including while paused, to
+  review or save the recording.
+* To add more audio after stopping, tap **Record** and choose **Continue
+  recording**. The app keeps the existing transcript and appends the new audio
+  at the end of the recording, including any silence already recorded. Playback
+  and WAV export cover the whole recording. Save again to keep the additions.
+  **Start a new recording** offers to save any unsaved work first.
+  Imported files cannot be extended.
+* Each addition after a stop uses the current **Speakers** setting. Speaker
+  matching starts over and labels continue after the highest existing number.
+  To match voices across the entire recording, enable **Speakers** and choose
+  **⋮ → Transcribe again**.
+* Continuing needs enough temporary storage for a copy of the recording.
+  If you cancel, stop before any new audio arrives or encounter an error, the
+  app keeps the previous recording and transcript intact.
+
+### More options
 
 Tap **⋮** beside the globe. This menu stays visible while you scroll through a
 long recording. Unavailable commands become active when an audio file or
@@ -136,6 +159,9 @@ This optional instrumentation test runs a local speech file through Android
 decoding, the streaming Rust engine and Nemotron. It checks interim results,
 nonempty final text, segment times, speaker labels, replay duration, subtitle
 syntax, JSON output, WAV export, replay sample fidelity and segment navigation.
+It uses a simulated microphone to check pause, resume and stop while paused.
+It also checks recording rollback, PCM concatenation, exact time offsets and
+speaker numbering across takes.
 Use an audible clip of at least 10 seconds. The fixture is included only in the
 test APK.
 

@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private int statusId = R.string.ready, emptyId = R.string.empty;
     private String sourceName;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private Button record, file;
+    private Button record, pause, file;
     private ImageButton copy, share, save;
     private Transcript.Format exportFormat;
     private Playback player, preview;
@@ -87,6 +87,7 @@ public final class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         record = findViewById(R.id.record);
+        pause = findViewById(R.id.pause_recording);
         file = findViewById(R.id.file);
         copy = findViewById(R.id.copy);
         share = findViewById(R.id.share);
@@ -149,13 +150,14 @@ public final class MainActivity extends Activity {
             startActivity(Intent.createChooser(send, ui.getString(R.string.share_transcript)));
         });
         file.setOnClickListener(v -> pickAudio());
+        pause.setOnClickListener(v -> togglePause());
         record.setOnClickListener(v -> {
             if (job != null) {
                 stop();
             } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE);
             } else {
-                confirmStart(null);
+                chooseRecording();
             }
         });
         applyLanguage(AppLanguage.fromTag(prefs.getString(LANGUAGE, "")));
@@ -200,7 +202,7 @@ public final class MainActivity extends Activity {
         describe(share, R.string.share);
         if (player != null) player.localize(ui);
         for (TextView view : new TextView[]{subtitle, heading, timestamps, speakers, file,
-                status, empty, disclaimer, record}) view.setTextLocale(selected.locale);
+                status, empty, disclaimer, record, pause}) view.setTextLocale(selected.locale);
         messages(statusId, emptyId);
         controls();
         render();
@@ -228,7 +230,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != MICROPHONE) return;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) confirmStart(null);
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) chooseRecording();
         else toast(R.string.enable_mic);
     }
 
@@ -364,6 +366,29 @@ public final class MainActivity extends Activity {
         protect(false, () -> start(uri, null));
     }
 
+    private void chooseRecording() {
+        if (job != null || saving) return;
+        if (liveClip == null || sourceUri != null) {
+            confirmStart(null);
+            return;
+        }
+        if (player != null) player.pause();
+        String[] options = {ui.getString(R.string.continue_recording), ui.getString(R.string.new_recording)};
+        new AlertDialog.Builder(this).setTitle(ui.getString(R.string.record))
+                .setItems(options, (dialog, index) -> {
+                    if (index == 0) continueRecording();
+                    else confirmStart(null);
+                })
+                .setNegativeButton(ui.getString(R.string.dismiss), null).show();
+    }
+
+    private void continueRecording() {
+        if (job != null || saving || liveClip == null || sourceUri != null) return;
+        search.hide();
+        closePlayer();
+        begin(new Job(null, null, speakers.isChecked(), liveClip));
+    }
+
     // When both files need saving, resume the action only after both pickers
     // and both writes succeed. Cancelling either one returns to review.
     private void protect(boolean keepRecording, Runnable action) {
@@ -412,7 +437,11 @@ public final class MainActivity extends Activity {
         if (job != null || saving) return;
         reset(replay != null);
         analyzedSpeakers = speakers.isChecked();
-        job = new Job(uri, replay, analyzedSpeakers);
+        begin(new Job(uri, replay, analyzedSpeakers, null));
+    }
+
+    private void begin(Job next) {
+        job = next;
         messages(R.string.preparing, job.live ? R.string.wait : R.string.opening);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         controls();
@@ -423,7 +452,16 @@ public final class MainActivity extends Activity {
     private void stop() {
         job.source.stop();
         messages(job.live ? R.string.finishing : R.string.cancelling, emptyId);
-        record.setEnabled(false);
+        controls();
+    }
+
+    private void togglePause() {
+        if (job == null || !job.live || job.source.isStopped()) return;
+        boolean paused = !job.source.isPaused();
+        job.source.setPaused(paused);
+        messages(paused ? R.string.paused : R.string.listening,
+                paused ? R.string.pause_hint : R.string.waiting_for_speech);
+        controls();
     }
 
     private void controls() {
@@ -445,6 +483,12 @@ public final class MainActivity extends Activity {
         findViewById(R.id.more).setEnabled(!saving);
         findViewById(R.id.interface_language).setEnabled(!saving);
         file.setVisibility(busy ? View.GONE : View.VISIBLE);
+        boolean live = busy && job.live;
+        boolean paused = live && job.source.isPaused();
+        pause.setVisibility(live ? View.VISIBLE : View.GONE);
+        pause.setEnabled(live && !job.source.isStopped() && statusId != R.string.preparing);
+        pause.setText(ui.getString(paused ? R.string.resume_recording : R.string.pause));
+        pause.setCompoundDrawablesRelativeWithIntrinsicBounds(paused ? R.drawable.play : R.drawable.pause, 0, 0, 0);
         record.setEnabled(!saving && (!busy || !job.source.isStopped()));
         record.setText(ui.getString(!busy ? R.string.record : job.live ? R.string.stop : R.string.cancel));
         record.setCompoundDrawablesRelativeWithIntrinsicBounds(busy ? R.drawable.stop : R.drawable.record, 0, 0, 0);
@@ -458,14 +502,14 @@ public final class MainActivity extends Activity {
         findViewById(R.id.player).setVisibility(View.GONE);
     }
 
-    private void openPlayer(Uri uri, LiveAudio audio) {
+    private boolean openPlayer(Uri uri, LiveAudio audio) {
         var recording = audio == null ? null : audio.finish();
         if (audio != null && recording != null) liveClip = audio;
         if (uri == null && recording == null) {
             if (audio != null) audio.close();
             liveClip = null;
             toast(R.string.playback_failed);
-            return;
+            return false;
         }
         View controls = findViewById(R.id.player);
         controls.setVisibility(View.VISIBLE);
@@ -478,6 +522,7 @@ public final class MainActivity extends Activity {
         player.speed(settings.speed());
         if (uri != null) player.load(uri, worker);
         else player.load(recording);
+        return true;
     }
 
     private void render() {
@@ -706,16 +751,24 @@ public final class MainActivity extends Activity {
         final AudioSource source = new AudioSource(this);
         final Uri uri;
         final LiveAudio replay;
+        final LiveAudio previous;
+        final JSONArray previousText;
+        final double offset;
+        final int lastSpeaker;
         final boolean live, diarize;
         SpeechEngine engine;
         LiveAudio recording;
         double duration;
 
-        Job(Uri uri, LiveAudio replay, boolean diarize) {
+        Job(Uri uri, LiveAudio replay, boolean diarize, LiveAudio previous) {
             this.uri = uri;
             this.replay = replay;
             this.live = uri == null && replay == null;
             this.diarize = diarize;
+            this.previous = previous;
+            previousText = previous == null ? null : segments;
+            offset = previous == null ? 0 : previous.seconds();
+            lastSpeaker = previous == null ? 0 : Transcript.highestSpeaker(previousText);
         }
 
         void ui(Runnable update) {
@@ -725,7 +778,14 @@ public final class MainActivity extends Activity {
         @Override public void run() {
             try (SpeechEngine session = new SpeechEngine(getApplicationContext(), diarize, live)) {
                 engine = session;
-                if (live) recording = new LiveAudio(getCacheDir());
+                if (live) {
+                    recording = previous == null ? new LiveAudio(getCacheDir())
+                            : previous.copyForContinuation(getCacheDir(), source::isStopped);
+                    if (recording == null) {
+                        ui(() -> finishContinuation(0));
+                        return;
+                    }
+                }
                 String name = uri == null ? null : filename(uri);
                 ui(() -> {
                     if (source.isStopped()) return;
@@ -733,6 +793,7 @@ public final class MainActivity extends Activity {
                     sourceUri = uri;
                     messages(live ? R.string.listening : R.string.transcribing_file,
                             live ? R.string.waiting_for_speech : R.string.transcribing);
+                    controls();
                 });
                 int rate = live ? source.microphone(settings.microphone())
                         : replay != null ? replay.replay(source, this) : source.file(getApplicationContext(), uri);
@@ -741,6 +802,10 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (job != this) {
                         if (recording != null) recording.close();
+                        return;
+                    }
+                    if (previous != null) {
+                        finishContinuation(0);
                         return;
                     }
                     if (replay != null) openPlayer(null, replay);
@@ -759,6 +824,10 @@ public final class MainActivity extends Activity {
                         if (recording != null) recording.close();
                         return;
                     }
+                    if (previous != null) {
+                        finishContinuation(reason);
+                        return;
+                    }
                     // If capture was interrupted, preserve audio already received for export.
                     if (replay != null) openPlayer(null, replay);
                     else if (recording != null && duration > 0) openPlayer(null, recording);
@@ -771,11 +840,16 @@ public final class MainActivity extends Activity {
         @Override public void samples(float[] pcm, int rate) throws Exception {
             if (pcm != null) {
                 duration += pcm.length / (double) rate;
-                if (live) recording.append(pcm, rate);
+                if (live) {
+                    boolean stored = recording.append(pcm, rate);
+                    if (!stored && previous != null) throw new AudioProblem(R.string.continue_failed);
+                }
             }
             JSONArray update = engine.feed(pcm, rate);
-            if (update != null) ui(() -> {
-                segments = update;
+            if (update == null) return;
+            var combined = previous == null ? update : Transcript.continued(previousText, update, offset, lastSpeaker);
+            ui(() -> {
+                segments = combined;
                 render();
             });
         }
@@ -783,8 +857,27 @@ public final class MainActivity extends Activity {
         @Override public void level(float peak, double seconds) {
             ui(() -> {
                 wave.push(peak);
-                time.setText(Transcript.clock(seconds));
+                time.setText(Transcript.clock(offset + seconds));
             });
+        }
+
+        void finishContinuation(int problem) {
+            if (problem == 0 && duration > 0 && openPlayer(null, recording)) {
+                previous.close();
+                savedAudio = false;
+                if (segments.length() > previousText.length()) savedText = false;
+                analyzedSpeakers |= diarize;
+                duration = recording.seconds();
+            } else {
+                // Zero samples, an interrupted capture or an invalid new WAV
+                // leaves the original audio, transcript and saved flags intact.
+                if (problem == 0 && duration > 0) problem = R.string.continue_failed;
+                if (recording != null) recording.close();
+                duration = offset;
+                segments = previousText;
+                openPlayer(null, previous);
+            }
+            finish(problem == 0 ? R.string.finished : R.string.failed, problem);
         }
 
         void finish(int message, int problem) {
@@ -795,8 +888,10 @@ public final class MainActivity extends Activity {
             controls();
             render();
             if (problem != 0) {
+                String explanation = ui.getString(problem);
+                if (previous != null) explanation += "\n\n" + ui.getString(R.string.kept_recording);
                 new AlertDialog.Builder(MainActivity.this).setTitle(ui.getString(message))
-                        .setMessage(ui.getString(problem))
+                        .setMessage(explanation)
                         .setPositiveButton(ui.getString(R.string.close), null).show();
             }
         }

@@ -32,6 +32,31 @@ final class Transcript {
         return s < 3600 ? minutes : (s / 3600) + ":" + minutes;
     }
 
+    static int highestSpeaker(JSONArray parts) {
+        int highest = 0;
+        for (int i = 0; i < parts.length(); ++i) {
+            highest = Math.max(highest, parts.optJSONObject(i).optInt("speaker"));
+        }
+        return highest;
+    }
+
+    // Each live update replaces the current take. The previous takes never
+    // change, including their original speaker labels and any trailing silence.
+    static JSONArray continued(JSONArray previous, JSONArray update, double offset, int lastSpeaker)
+            throws JSONException {
+        var result = new JSONArray();
+        for (int i = 0; i < previous.length(); ++i) result.put(previous.getJSONObject(i));
+        for (int i = 0; i < update.length(); ++i) {
+            JSONObject part = update.getJSONObject(i);
+            var shifted = new JSONObject(part, new String[]{"text", "partial", "speaker"});
+            shifted.put("start", offset + part.getDouble("start"));
+            shifted.put("end", offset + part.getDouble("end"));
+            if (part.optInt("speaker") > 0) shifted.put("speaker", lastSpeaker + part.getInt("speaker"));
+            result.put(shifted);
+        }
+        return result;
+    }
+
     private static String time(long millis, boolean vtt) {
         return String.format(Locale.ROOT, "%02d:%02d:%02d%c%03d",
                 millis / 3600000, millis / 60000 % 60, millis / 1000 % 60,

@@ -20,6 +20,13 @@
     <string name="share">Share</string>
     <string name="record">Record</string>
     <string name="import_file">Import audio</string>
+    <string name="resume_recording">Resume</string>
+    <string name="paused">Recording paused</string>
+    <string name="pause_hint">Tap Resume to keep recording or Stop recording to review the audio.</string>
+    <string name="continue_recording">Continue recording</string>
+    <string name="new_recording">Start a new recording</string>
+    <string name="continue_failed">Could not extend the recording. Check available storage and try again.</string>
+    <string name="kept_recording">No new audio was added. Your previous recording and transcript are unchanged.</string>
     <string name="stop">Stop recording</string>
     <string name="cancel">Cancel import</string>
     <string name="close">Close</string>
@@ -98,7 +105,7 @@
     <string name="skip_interval">Skip interval</string>
     <string name="help">Help</string>
     <string name="quick_start">Using Sámi Scribe</string>
-    <string name="instructions">Choose Record or Import audio. Try WAV, MP3 or M4A. Turn on Speakers before you start.\n\nTap a timed segment to listen. Use Playback to change speed or skip. Find in transcript highlights matches.\n\nSave the text with the download icon. For live speech, save the WAV recording separately before leaving the app.</string>
+    <string name="instructions">Choose Record or Import audio. Try WAV, MP3 or M4A. Turn on Speakers before you start.\n\nPause and resume without adding silence. After stopping, choose Record and then Continue recording. Speaker matching starts over after a stop. Use Transcribe again to match speakers across the whole recording.\n\nTap a timed segment to listen. Use Playback to change speed or skip. Find in transcript highlights matches.\n\nSave the text with the download icon. For live speech, save the WAV recording separately before leaving the app.</string>
     <string name="accuracy">Models and accuracy ↗</string>
     <string name="updates">Check for updates ↗</string>
     <string name="report">Report an issue ↗</string>
